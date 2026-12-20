@@ -1,0 +1,131 @@
+# OpenWrt / iStoreOS 通用标准包定义（支持 24.10 .ipk 与 25.12 .apk，架构无关 all）
+# 源码单一真源：common/ 留在仓库根目录，本 Makefile 通过显式白名单安装到
+# $(1)/usr/share/teslamate-onekey/common，并将双语 JSON 同步到 LuCI 静态目录。
+# 安全原则：
+#   1. 绝不将真实 .env / 密钥 / rclone.conf / webhook / 内部报告打入包内
+#   2. 敏感目录 /etc/teslamate-onekey 与 /var/backups/teslamate-onekey 仅在 postinst 以 700 创建
+#   3. 卸载/升级不覆盖用户配置（conffiles 保护 /etc/config/teslamate 与 uid_map.json）
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-app-teslamate
+PKG_VERSION:=0.1.0
+PKG_RELEASE:=1
+PKG_LICENSE:=AGPL-3.0-or-later
+
+# 国际化说明：前端双语唯一真源为 common/locales/{zh,en}.json（不做 po->lmo），
+# Makefile 仅保留菜单/包标题英文兜底，不新增 po 目录。
+LUCI_TITLE:=LuCI support for TeslaMate LAN Maintenance
+# 硬依赖：仅声明轻量必需组件；docker / docker-compose / python3 / rclone 等大件不强拉，
+# 由运行时 deps_check（common/lib.sh --check-deps --json）与 postinst 软提示。
+LUCI_DEPENDS:=+luci-base +rpcd +curl +ca-bundle +openssl-util +tar
+# luci.mk 将 LUCI_PKGARCH:=all 映射为 PKGARCH:=all，单包通用于各架构
+LUCI_PKGARCH:=all
+
+# 源码定位：默认仓库原地结构（common/ 不复制两份）；SDK 构建时亦可通过变量覆盖
+TM_COMMON_DIR ?= $(if $(wildcard $(CURDIR)/common/lib.sh),$(CURDIR)/common,$(CURDIR)/../../common)
+TM_VERIFY_SCRIPT ?= $(if $(wildcard $(CURDIR)/verify-install.sh),$(CURDIR)/verify-install.sh,$(CURDIR)/../verify-install.sh)
+
+# 显式白名单（与 scripts/package-manifest.tsv 保持单一契约，禁止通配符误打包敏感/内部文件）
+TM_COMMON_ROOT_SCRIPTS := \
+	lib.sh \
+	task-runner.sh \
+	backup.sh \
+	backup-manage.sh \
+	restore.sh \
+	check-update.sh \
+	fakeip-check.sh \
+	grafana-password.sh \
+	token-status.sh \
+	upgrade.sh \
+	rollback.sh \
+	cn-dashboards.sh \
+	bundle.sh \
+	port-change.sh \
+	diag-bundle.sh \
+	docker-disk.sh \
+	alert-engine.sh \
+	alert-hook.sh \
+	tm-cli.sh \
+	registry-check.sh \
+	wizard.sh \
+	offsite-backup.sh
+
+define Package/luci-app-teslamate/conffiles
+/etc/config/teslamate
+/usr/share/teslamate-onekey/common/zh-pack/uid_map.json
+/usr/share/teslamate-onekey/common/registries.conf
+endef
+
+# 注意：自定义 Package/luci-app-teslamate/install 会替换 luci.mk 默认安装逻辑，
+# 因此必须在此显式落位全部 root/、htdocs/、locales 静态副本、verify-install.sh 与 common/，
+# 并用 INSTALL_DIR(755) / INSTALL_BIN(755) / INSTALL_DATA(644) 严格锁死权限位（防 uhttpd 403）。
+define Package/luci-app-teslamate/install
+	@test -f "$(TM_COMMON_DIR)/lib.sh" || { echo "ERROR: TM_COMMON_DIR missing lib.sh: $(TM_COMMON_DIR)" >&2; exit 1; }
+	@test -f "$(TM_VERIFY_SCRIPT)" || { echo "ERROR: TM_VERIFY_SCRIPT missing: $(TM_VERIFY_SCRIPT)" >&2; exit 1; }
+
+# 1. 创建目标目录（全部 755，确保 uhttpd 与脚本可穿越）
+	$(INSTALL_DIR) \
+		$(1)/etc/config \
+		$(1)/usr/libexec/rpcd \
+		$(1)/usr/share/luci/menu.d \
+		$(1)/usr/share/rpcd/acl.d \
+		$(1)/www/cgi-bin \
+		$(1)/www/luci-static/resources/view/teslamate/locales \
+		$(1)/usr/share/teslamate-onekey/istoreos \
+		$(1)/usr/share/teslamate-onekey/common/zh-pack \
+		$(1)/usr/share/teslamate-onekey/common/locales
+
+# 2. LuCI root/ 文件（UCI/Menu/ACL 644；RPCD/CGI 755）
+	$(INSTALL_DATA) ./root/etc/config/teslamate $(1)/etc/config/teslamate
+	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-teslamate.json $(1)/usr/share/luci/menu.d/luci-app-teslamate.json
+	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-teslamate.json $(1)/usr/share/rpcd/acl.d/luci-app-teslamate.json
+	$(INSTALL_BIN) ./root/usr/libexec/rpcd/luci.teslamate $(1)/usr/libexec/rpcd/luci.teslamate
+	$(INSTALL_BIN) ./root/www/cgi-bin/teslamate-transfer $(1)/www/cgi-bin/teslamate-transfer
+
+# 3. LuCI htdocs/ 与前端双语 JSON 静态副本（644，避免前端 fetch locales/*.json 404/403）
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/teslamate/overview.js $(1)/www/luci-static/resources/view/teslamate/overview.js
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/zh.json" $(1)/www/luci-static/resources/view/teslamate/locales/zh.json
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/en.json" $(1)/www/luci-static/resources/view/teslamate/locales/en.json
+
+# 4. 安装后自检脚本（755）
+	$(INSTALL_BIN) "$(TM_VERIFY_SCRIPT)" $(1)/usr/share/teslamate-onekey/istoreos/verify-install.sh
+
+# 5. common/ 维护脚本（全部 755）
+	for s in $(TM_COMMON_ROOT_SCRIPTS); do \
+		$(INSTALL_BIN) "$(TM_COMMON_DIR)/$$s" "$(1)/usr/share/teslamate-onekey/common/$$s" || exit 1; \
+	done
+	$(INSTALL_BIN) "$(TM_COMMON_DIR)/zh-pack/apply-zh.sh" $(1)/usr/share/teslamate-onekey/common/zh-pack/apply-zh.sh
+	$(INSTALL_BIN) "$(TM_COMMON_DIR)/locales/check-locales.sh" $(1)/usr/share/teslamate-onekey/common/locales/check-locales.sh
+
+# 6. common/ 数据与只读模板（全部 644；docker-compose.yml 与 .env.example 仅作只读模板，不碰用户 compose 目录）
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/zh-pack/zh_map.json" $(1)/usr/share/teslamate-onekey/common/zh-pack/zh_map.json
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/zh-pack/uid_map.json" $(1)/usr/share/teslamate-onekey/common/zh-pack/uid_map.json
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/zh.json" $(1)/usr/share/teslamate-onekey/common/locales/zh.json
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/en.json" $(1)/usr/share/teslamate-onekey/common/locales/en.json
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/docker-compose.yml" $(1)/usr/share/teslamate-onekey/common/docker-compose.yml
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/.env.example" $(1)/usr/share/teslamate-onekey/common/.env.example
+	$(INSTALL_DATA) "$(TM_COMMON_DIR)/registries.conf" $(1)/usr/share/teslamate-onekey/common/registries.conf
+endef
+
+define Package/luci-app-teslamate/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+mkdir -p /etc/teslamate-onekey /var/backups/teslamate-onekey
+chmod 700 /etc/teslamate-onekey /var/backups/teslamate-onekey
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+if [ -x /etc/init.d/rpcd ]; then
+	/etc/init.d/rpcd restart >/dev/null 2>&1 || true
+fi
+if ! command -v docker >/dev/null 2>&1; then
+	echo "[luci-app-teslamate] 提示：未检测到 docker，容器运维功能需安装 Docker 后使用（可在面板 deps_check 查看）。"
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+	echo "[luci-app-teslamate] 提示：未检测到 python3，仪表盘汉化/改密等扩展功能需安装 python3 后使用。"
+fi
+exit 0
+endef
+
+include $(TOPDIR)/feeds/luci/luci.mk
+
+# call BuildPackage - OpenWrt buildroot signature

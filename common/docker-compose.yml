@@ -1,0 +1,103 @@
+# TeslaMate 加固版 Docker Compose 参考模板（一期）
+# 注意：
+# 1. 如果你的 iStoreOS 上已有正在运行的 TeslaMate，一期无需用本文件重装，请保留原有容器与数据卷。
+# 2. 本模板仅绑定局域网 LAN_IP，严禁将 4000 / 3000 端口直接暴露到公网。
+# 3. Postgres 与 Mosquitto 故意不配置 ports 映射，仅在 Docker 内部网络访问。
+# 4. Postgres 钉死主版本 17，切勿直接修改主版本号升级，跨主版本需用 backup.sh / restore.sh 逻辑迁移。
+# 5. 全部服务已启用 json-file 日志轮转（max-size: 10m, max-file: 3），防止容器日志长期累积撑爆磁盘。
+
+services:
+  teslamate:
+    image: teslamate/teslamate:${TESLAMATE_VERSION:-4.5.0}
+    container_name: ${TESLAMATE_CONTAINER:-teslamate}
+    restart: always
+    environment:
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:?请在 .env 中配置 ENCRYPTION_KEY 并离线备份}
+      - DATABASE_USER=${DATABASE_USER:?请在 .env 中配置 DATABASE_USER}
+      - DATABASE_PASS=${DATABASE_PASS:?请在 .env 中配置 DATABASE_PASS}
+      - DATABASE_NAME=${DATABASE_NAME:-teslamate}
+      - DATABASE_HOST=database
+      - MQTT_HOST=mosquitto
+      - TZ=${TZ:-Asia/Shanghai}
+      - VIRTUAL_HOST=${VIRTUAL_HOST:-localhost}
+      - CHECK_ORIGIN=${CHECK_ORIGIN:-false}
+    ports:
+      # 强制绑定局域网 IP，避免 0.0.0.0 意外暴露到 WAN
+      - "${LAN_IP:?请在 .env 中配置局域网 LAN_IP}:${TESLAMATE_PORT:-4000}:4000"
+    cap_drop:
+      - all
+    depends_on:
+      - database
+      - mosquitto
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  database:
+    # 钉住 PostgreSQL 主版本 17，防止拉取 latest 触发不兼容数据目录升级
+    image: postgres:${POSTGRES_VERSION:-17}
+    container_name: ${DB_CONTAINER:-teslamate-database}
+    restart: always
+    environment:
+      - POSTGRES_USER=${DATABASE_USER:?请在 .env 中配置 DATABASE_USER}
+      - POSTGRES_PASSWORD=${DATABASE_PASS:?请在 .env 中配置 DATABASE_PASS}
+      - POSTGRES_DB=${DATABASE_NAME:-teslamate}
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - teslamate-db:/var/lib/postgresql/data
+    # 故意不映射宿主机端口（无 ports 字段）
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  grafana:
+    # teslamate/grafana:4.5.0 内置 Grafana 13.3.1 与官方仪表盘
+    image: ${GRAFANA_IMAGE:-teslamate/grafana}:${GRAFANA_IMAGE_TAG:-4.5.0}
+    container_name: ${GRAFANA_CONTAINER:-teslamate-grafana}
+    restart: always
+    environment:
+      - DATABASE_USER=${DATABASE_USER:?请在 .env 中配置 DATABASE_USER}
+      - DATABASE_PASS=${DATABASE_PASS:?请在 .env 中配置 DATABASE_PASS}
+      - DATABASE_NAME=${DATABASE_NAME:-teslamate}
+      - DATABASE_HOST=database
+      - TZ=${TZ:-Asia/Shanghai}
+      # 首次启动请务必在 .env 中设置强密码，登录后在 Grafana 界面确认已改密
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?请在 .env 中设置 Grafana 初始强密码}
+    ports:
+      # 强制绑定局域网 IP
+      - "${LAN_IP:?请在 .env 中配置局域网 LAN_IP}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - teslamate-grafana-data:/var/lib/grafana
+    depends_on:
+      - database
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mosquitto:
+    image: eclipse-mosquitto:${MOSQUITTO_VERSION:-2}
+    container_name: ${MOSQUITTO_CONTAINER:-teslamate-mosquitto}
+    restart: always
+    command: mosquitto -c /mosquitto-no-auth.conf
+    volumes:
+      - mosquitto-conf:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+    # 故意不映射宿主机端口（无 ports 字段）
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  teslamate-db:
+  teslamate-grafana-data:
+  mosquitto-conf:
+  mosquitto-data:

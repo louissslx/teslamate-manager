@@ -1,68 +1,170 @@
-# TeslaMate Manager
+# TeslaMate Manager（teslamate-onekey）
 
-[English](README.en.md)
+面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 轻量维护面板与命令行工具集——不重装现有容器、不动数据卷，提供部署向导、备份恢复、升级双回滚、Fake-IP 检测、国内镜像测活、Grafana 改密/汉化与脱敏诊断。
 
-一个管理 TeslaMate 的小工具。TeslaMate 是记录特斯拉行程、充电和电池数据的开源软件，本身只有看数据的页面，装好之后备份、换机器、改设置都要敲命令。这个工具把这些事做成点按钮就能完成的操作。
+[English README](README.en.md) · [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [截图清单](docs/SCREENSHOT_CHECKLIST.md)
 
-可以在这些地方用：
+---
 
-- iStoreOS / OpenWrt 软路由：在路由器后台页面里操作
-- NAS 和普通服务器：用命令行菜单操作，功能一样
+## 功能截图
 
-> 这是个人自用项目，偶尔更新，问题不保证回复。源码还在整理，正式发布前请勿用于重要数据。
+### CLI 交互菜单（通用 NAS / SSH，模拟假环境实截）
 
-<!-- 截图占位：发布前补管理页面和命令行菜单截图，放在 docs/images/ 下 -->
+![CLI Menu ZH](docs/images/cli-menu-zh.png)
 
-## 能做什么
+![CLI Menu EN](docs/images/cli-menu-en.png)
 
-- 一键部署：自动装好 TeslaMate 和图表页面，密钥随机生成，页面只对家里局域网开放
-- 状态查看：容器运行情况、版本、特斯拉令牌是否有效、备份列表
-- 定时备份：每天自动备份，旧备份按规则自动清理，不会越积越多
-- 中文图表：一键导入社区中文图表包，也能检查有没有新版本
-- 换机迁移：导出一个加密文件，含全部数据和密钥；到新机器导入就能接着用
-- 改设置：改访问端口、改图表页面登录密码
-- 故障排查：生成一份脱敏的诊断文件，不含密钥和账号，可以发给别人帮忙看
-- 代理提示：检测代理软件的域名设置会不会影响车辆数据记录，并给出修改指引
+### LuCI 服务页（iStoreOS / OpenWrt）
 
-## 安装前准备
+> 当前无真实 iStoreOS/OpenWrt 宿主机，以下 4 张 LuCI 界面截图待真机验收时补拍（详细截法见 [docs/SCREENSHOT_CHECKLIST.md](docs/SCREENSHOT_CHECKLIST.md)）：
+> - `docs/images/luci-overview.png` — 概览页（容器状态、入口链接、令牌状态、磁盘与镜像）
+> - `docs/images/luci-backup.png` — 备份与恢复页（定时备份、校验、异地备份配置）
+> - `docs/images/luci-upgrade.png` — 升级与回滚页（版本检查、PG 跨版守卫、升级前快照）
+> - `docs/images/luci-wizard.png` — 部署向导与代理检测页（镜像源测活、Fake-IP 检测、中文仪表盘包）
 
-- 一台能跑 Docker 的设备：软路由、NAS 或服务器都可以
-- 能访问互联网下载官方镜像；下载慢时工具会自己换备用源重试
-- 特斯拉令牌：需要你本人用 Tesla Auth 等工具生成，再粘贴进来。本工具不会让你输入特斯拉账号密码
-- 建议先想好备份放哪：备份文件建议再拷一份到别处，机器坏了才有得恢复
+---
 
-安装步骤和下载包会在正式发布时补齐。
+## 支持环境与安装三核对
 
-## 安全说明
+安装前请核对以下三项：
 
-- 管理页面只对局域网开放，不要把端口映射到公网
-- 加密迁移文件含密钥和全部行程数据，口令请用强口令，文件不要发给别人
-- 诊断文件已去掉密钥、账号和地址信息，可以放心分享排查
-- 特斯拉令牌只保存在你自己的设备上，本工具不上传任何数据到第三方
+1. **架构（Arch）**：`PKGARCH=all`（纯脚本 + LuCI 前端静态资源，无二进制架构限制，通用 x86_64 / arm64 等）。
+2. **包格式（Format）**：
+   - iStoreOS `24.10.x` / OpenWrt `24.10.x` → 下载 **`.ipk`**（`opkg` 安装）
+   - OpenWrt `25.12.x` 及以后 → 下载 **`.apk`**（`apk` 安装）
+   - 群晖 / 飞牛 / 绿联 / 通用 Linux NAS（无 LuCI）→ 下载 **`teslamate-onekey-cli-<ver>.tar.gz`**（`tm-cli` 交互菜单）
+3. **依赖（Depends）**：
+   - 硬依赖（包内声明，轻量）：`luci-base`、`rpcd`、`curl`、`ca-bundle`、`openssl-util`、`tar`
+   - 软依赖（按需，运行时由 `common/lib.sh --check-deps --json` 检查提示，不强拉）：`docker`、`docker-compose`、`python3`、`rclone`（仅异地备份需要）
 
-## 常见问题
+| 组件 | 当前参考/适配版本 | 说明 |
+|---|---|---|
+| TeslaMate | `4.5.x`（参考 `4.5.0`） | 仅维护与升级提示，不强改官方容器 |
+| Grafana | `13.3.x`（内置于 `teslamate/grafana:4.5.0`） | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
+| PostgreSQL | `17` | **严禁跨主版本直接升级镜像**，跨版须用 `pg_dump` / `pg_restore` 迁移 |
+| 包版本 | `0.1.0-1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
 
-**和 TeslaMate 官方是什么关系？**
-没有关系。这是第三方管理工具，TeslaMate 本体还是官方的，只是帮你装和管。
+---
 
-**中文图表是谁做的？**
-社区作者 wjsall 的中文图表包。本工具只负责一键导入，不打包分发他的文件。
+## 一键安装与卸载
 
-**装了这个，原来的数据还在吗？**
-在。工具只做管理，不动已有数据；做导入、升级这类操作前会先自动备份。
+> **注意**：当前为发布准备阶段（`v0.1.0`），正式 GitHub Release 尚未公开真发。以下命令按 Release 约定格式编写，正式发布后可直接执行；现阶段可用离线模式测试。
 
-**NAS 上没有路由器后台，怎么用？**
-用命令行菜单，备份、迁移、改设置这些功能都有，只是没有网页界面。
+### 1. iStoreOS / OpenWrt 安装（推荐）
 
-**出问题找谁？**
-先生成诊断文件，自己看或发给懂的人。个人项目，问题不保证回复。
+**在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
 
-## 参与贡献
+```sh
+sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
+```
 
-欢迎提问题和改进建议。提问题时请附上脱敏诊断文件，并说明设备类型和系统版本。改代码请先开 issue 说明想法，避免白做。
+**离线本地包模式（配合 `SHA256SUMS.txt` 校验）：**
 
-## 出处与许可证
+```sh
+# iStoreOS 24.10 (.ipk)
+sh istoreos/install.sh --mode offline \
+  --pkg ./luci-app-teslamate_0.1.0-1_all.ipk \
+  --sha256sums ./SHA256SUMS.txt
 
-- TeslaMate 本体：https://github.com/teslamate-org/teslamate （AGPL-3.0）
-- 中文图表包：https://github.com/wjsall/teslamate-chinese-dashboards （AGPL-3.0）
-- 本项目：AGPL-3.0-or-later，详见 [LICENSE-NOTICE.md](LICENSE-NOTICE.md)
+# OpenWrt 25.12 (.apk)
+sh istoreos/install.sh --mode offline \
+  --pkg ./luci-app-teslamate-0.1.0.apk \
+  --sha256sums ./SHA256SUMS.txt
+```
+
+**离线源码覆盖模式（也用于快速回滚）：**
+
+```sh
+sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-onekey
+```
+
+安装完成后运行自检：
+
+```sh
+sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
+```
+
+### 2. 通用 NAS / Linux CLI 安装（无需 LuCI）
+
+```sh
+tar -xzf teslamate-onekey-cli-0.1.0.tar.gz
+cd teslamate-onekey-cli-0.1.0
+sh tm-cli
+```
+
+### 3. 干净卸载（保留用户配置与数据）
+
+卸载只移除插件代码与 `/usr/share/teslamate-onekey`，**绝不删除** `/etc/config/teslamate`、`/etc/teslamate-onekey`、备份目录 `/var/backups/teslamate-onekey` 与任何 Docker 数据卷。
+
+```sh
+# 交互式多重确认卸载
+sh istoreos/install.sh --uninstall
+
+# 或非交互确认卸载（须显式传入确认口令 UNINSTALL）
+sh istoreos/install.sh --uninstall --yes --confirm-token UNINSTALL
+```
+
+### 4. Release 附件校验（免签名 + SHA256）
+
+本包采用免签名构建，请务必在安装前核对 `SHA256SUMS.txt`：
+
+```sh
+sh scripts/sha256sums.sh verify SHA256SUMS.txt .
+# 或使用系统工具直接校验
+sha256sum -c SHA256SUMS.txt
+```
+
+---
+
+## 仅限局域网使用安全声明
+
+- **严禁公网映射**：TeslaMate（默认 `4000`）与 Grafana（默认 `3000`）请仅绑定局域网地址（`LAN_IP`），切勿直接映射到公网；如需远程访问，请通过 WireGuard / Tailscale 等加密内网方式接入。
+- **数据库与 MQTT 不暴露宿主机端口**：`common/docker-compose.yml` 参考模板中 PostgreSQL 与 Mosquitto 仅在 Docker 内网通信。
+- **独立离线保管 `ENCRYPTION_KEY`**：`backup.sh` 仅做数据库逻辑备份（`pg_dump`），**不包含** `ENCRYPTION_KEY`。丢失该密钥会导致数据库中保存的特斯拉令牌无法解密。
+- **账号与凭据边界**：本工具不经手、不存储特斯拉账号密码；令牌、Grafana API Key、Webhook 与 rclone 配置统一存于 `/etc/teslamate-onekey/`（目录 `700`、文件 `600`），严禁放入 `/www` 等 Web 目录。
+- **页面权限与 403 排查**：LuCI 静态文件/menu/ACL 必须 `644`，目录与 RPCD/CGI 脚本必须 `755`；若页面报 403，请执行 `sh istoreos/verify-install.sh` 核查。
+- **不擅自改代理配置**：Fake-IP 检测脚本只做容器内探测与文字指引，不修改 Nikki / OpenClash / PassWall 配置文件。
+
+---
+
+## 常见问题（FAQ）
+
+### Q1. 国内环境拉取镜像失败或超时？
+项目内置 `common/registries.conf` 与 `common/registry-check.sh` 国内镜像源测活逻辑。运行部署向导或 CLI 菜单中的「镜像源测活」，按实测可达性选择可用源后再拉取镜像。详见 [docs/国内网络与代理避坑.md](docs/国内网络与代理避坑.md)。
+
+### Q2. 提示 Fake-IP 或无法连接特斯拉 API？
+部分旁路由/代理工具（Nikki / OpenClash / PassWall）会将域名解析为 `198.18.0.0/15` 等 Fake-IP，导致容器内 HTTPS 连接异常。可运行：
+
+```sh
+sh /usr/share/teslamate-onekey/common/fakeip-check.sh
+```
+
+脚本会检测容器内 DNS 与 HTTPS 连通性，并输出对应代理软件的直连/白名单指引（不自动改写你的代理配置）。
+
+### Q3. 为什么升级时拒绝从 PostgreSQL 15/16 直接升到 17？
+PostgreSQL 大版本之间数据目录格式不兼容，直接切换镜像会导致数据库无法启动甚至损坏。`common/upgrade.sh` 已内置 PG 主版本跨版守卫：检测到主版本变更会直接拦截，并提示通过 `pg_dump` → 新卷初始化 → `pg_restore` 完成迁移。详见 [docs/升级与回滚演练手册.md](docs/升级与回滚演练手册.md)。
+
+### Q4. 如何使用部署向导接管已有 TeslaMate？
+向导 `common/wizard.sh` 在检测到已有容器或 Docker 数据卷时，会硬锁定为「只读接管」模式，禁止覆盖或重建已有卷。
+
+---
+
+## 提 Issue 附脱敏诊断包指引
+
+反馈问题时，请先生成脱敏诊断包（脚本会自动通过 `common/lib.sh` 的脱敏流移除令牌、私钥、密码、局域网/公网地址等敏感信息）：
+
+```sh
+sh /usr/share/teslamate-onekey/common/diag-bundle.sh
+```
+
+> **上传前务必人工复核**：请解压检查生成压缩包内的日志与配置摘要，确认不包含你的车牌、车辆名称、家庭地址、真实 IP、域名、VIN、Tailscale 地址或任何个人凭据后再贴到 Issue。
+
+---
+
+## 开源协议、维护说明与致谢
+
+- **开源协议**：本项目遵循 **`AGPL-3.0-or-later`**（详见 [LICENSE](LICENSE)）。上游 [TeslaMate](https://github.com/teslamate-org/teslamate) 自 `v3.0.0` 起同样使用 `AGPL-3.0-or-later`。
+- **非官方与维护随缘说明**：本项目为个人自研与自用衍生开源工具，与 Tesla, Inc. 及 TeslaMate 官方团队无任何隶属、背书或合作关系；业余维护，**更新与 Issue 回复随缘**，使用前请务必做好备份并自行评估风险。
+- **中文仪表盘包致谢**：
+  - 本项目中文仪表盘包导入功能（`common/cn-dashboards.sh`）支持按需在本机导入 **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)**（含峰谷电价等社区增强图表，许可证：`AGPL-3.0-or-later`）。
+  - 本仓库**仅分发自研脚本、LuCI 代码与独立标题中英文对照表（`common/zh-pack/zh_map.json`）**，**不包含也不再分发任何修改后的上游仪表盘 JSON 文件**。

@@ -1,0 +1,55 @@
+# TeslaMate OneKey 包内文件与权限契约（B1/B2/B4 轻量共核清单）
+# 格式（制表符分隔）：scope	mode	src_rel	pkg_path	conffile
+#   scope:
+#     luci   = LuCI 插件包专有文件（B1 staging / B2 .ipk & .apk CI 断言）
+#     common = 通用维护脚本与数据模板（B1/B2 LuCI 包与 B4 NAS CLI tar.gz 共用）
+#   mode: 目标权限位（755 / 644；600 敏感配置文件绝不入包）
+#   src_rel: 相对仓库根目录的源路径
+#   pkg_path: 包内绝对安装路径
+#   conffile: yes/no（是否声明于 Package/luci-app-teslamate/conffiles）
+
+# --- LuCI root/ 与 htdocs/ 与前端 locales 静态副本 + verify-install.sh (9 files) ---
+luci	644	istoreos/luci-app-teslamate/root/etc/config/teslamate	/etc/config/teslamate	yes
+luci	755	istoreos/luci-app-teslamate/root/usr/libexec/rpcd/luci.teslamate	/usr/libexec/rpcd/luci.teslamate	no
+luci	644	istoreos/luci-app-teslamate/root/usr/share/luci/menu.d/luci-app-teslamate.json	/usr/share/luci/menu.d/luci-app-teslamate.json	no
+luci	644	istoreos/luci-app-teslamate/root/usr/share/rpcd/acl.d/luci-app-teslamate.json	/usr/share/rpcd/acl.d/luci-app-teslamate.json	no
+luci	755	istoreos/luci-app-teslamate/root/www/cgi-bin/teslamate-transfer	/www/cgi-bin/teslamate-transfer	no
+luci	644	istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js	/www/luci-static/resources/view/teslamate/overview.js	no
+luci	644	common/locales/zh.json	/www/luci-static/resources/view/teslamate/locales/zh.json	no
+luci	644	common/locales/en.json	/www/luci-static/resources/view/teslamate/locales/en.json	no
+luci	755	istoreos/verify-install.sh	/usr/share/teslamate-onekey/istoreos/verify-install.sh	no
+
+# --- common/ 维护脚本 (24 files, 755) ---
+common	755	common/lib.sh	/usr/share/teslamate-onekey/common/lib.sh	no
+common	755	common/task-runner.sh	/usr/share/teslamate-onekey/common/task-runner.sh	no
+common	755	common/backup.sh	/usr/share/teslamate-onekey/common/backup.sh	no
+common	755	common/backup-manage.sh	/usr/share/teslamate-onekey/common/backup-manage.sh	no
+common	755	common/restore.sh	/usr/share/teslamate-onekey/common/restore.sh	no
+common	755	common/check-update.sh	/usr/share/teslamate-onekey/common/check-update.sh	no
+common	755	common/fakeip-check.sh	/usr/share/teslamate-onekey/common/fakeip-check.sh	no
+common	755	common/grafana-password.sh	/usr/share/teslamate-onekey/common/grafana-password.sh	no
+common	755	common/token-status.sh	/usr/share/teslamate-onekey/common/token-status.sh	no
+common	755	common/upgrade.sh	/usr/share/teslamate-onekey/common/upgrade.sh	no
+common	755	common/rollback.sh	/usr/share/teslamate-onekey/common/rollback.sh	no
+common	755	common/cn-dashboards.sh	/usr/share/teslamate-onekey/common/cn-dashboards.sh	no
+common	755	common/bundle.sh	/usr/share/teslamate-onekey/common/bundle.sh	no
+common	755	common/port-change.sh	/usr/share/teslamate-onekey/common/port-change.sh	no
+common	755	common/diag-bundle.sh	/usr/share/teslamate-onekey/common/diag-bundle.sh	no
+common	755	common/docker-disk.sh	/usr/share/teslamate-onekey/common/docker-disk.sh	no
+common	755	common/alert-engine.sh	/usr/share/teslamate-onekey/common/alert-engine.sh	no
+common	755	common/alert-hook.sh	/usr/share/teslamate-onekey/common/alert-hook.sh	no
+common	755	common/tm-cli.sh	/usr/share/teslamate-onekey/common/tm-cli.sh	no
+common	755	common/registry-check.sh	/usr/share/teslamate-onekey/common/registry-check.sh	no
+common	755	common/wizard.sh	/usr/share/teslamate-onekey/common/wizard.sh	no
+common	755	common/offsite-backup.sh	/usr/share/teslamate-onekey/common/offsite-backup.sh	no
+common	755	common/zh-pack/apply-zh.sh	/usr/share/teslamate-onekey/common/zh-pack/apply-zh.sh	no
+common	755	common/locales/check-locales.sh	/usr/share/teslamate-onekey/common/locales/check-locales.sh	no
+
+# --- common/ 数据与只读模板 (7 files, 644) ---
+common	644	common/zh-pack/zh_map.json	/usr/share/teslamate-onekey/common/zh-pack/zh_map.json	no
+common	644	common/zh-pack/uid_map.json	/usr/share/teslamate-onekey/common/zh-pack/uid_map.json	yes
+common	644	common/locales/zh.json	/usr/share/teslamate-onekey/common/locales/zh.json	no
+common	644	common/locales/en.json	/usr/share/teslamate-onekey/common/locales/en.json	no
+common	644	common/docker-compose.yml	/usr/share/teslamate-onekey/common/docker-compose.yml	no
+common	644	common/.env.example	/usr/share/teslamate-onekey/common/.env.example	no
+common	644	common/registries.conf	/usr/share/teslamate-onekey/common/registries.conf	yes

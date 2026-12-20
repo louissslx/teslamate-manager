@@ -1,0 +1,835 @@
+#!/bin/sh
+# OpenWrt / iStoreOS 24.10 RPCD 后端：luci.teslamate（二期第一批）
+# 安全约束：
+# 1. 严格动作白名单（仅允许预定义 ubus 方法）
+# 2. 严格参数白名单与防路径穿越校验
+# 3. 未知数据一律返回 "未知"，绝不充 0
+# 4. 绝不直接读取车辆/令牌明文；口令仅走 stdin 管道，不进命令行参数与日志
+# 5. 长操作走 task-runner.sh 异步执行 + 状态轮询，防 ubus 超时
+
+set -eu
+
+uci_get() {
+    key="$1"
+    default="$2"
+    if command -v uci >/dev/null 2>&1; then
+        val="$(uci -q get "teslamate.main.${key}" 2>/dev/null || true)"
+        if [ -n "$val" ]; then
+            printf '%s' "$val"
+            return 0
+        fi
+    fi
+    printf '%s' "$default"
+}
+
+SCRIPTS_DIR="$(uci_get scripts_dir /usr/share/teslamate-onekey/common)"
+BACKUP_DIR="$(uci_get backup_dir /var/backups/teslamate-onekey)"
+ONEKEY_ENV="$(uci_get onekey_env /etc/teslamate-onekey/onekey.env)"
+GRAFANA_ENV="$(uci_get grafana_env /etc/teslamate-onekey/grafana.env)"
+CN_DASH_STATE="$(uci_get cn_dashboards_state /etc/teslamate-onekey/cn-dashboards-state.json)"
+CN_DASH_REPO="$(uci_get cn_dashboards_repo wjsall/teslamate-chinese-dashboards)"
+WIZARD_STATE="$(uci_get wizard_state /etc/teslamate-onekey/wizard-state.json)"
+RCLONE_CONF="$(uci_get rclone_conf /etc/teslamate-onekey/rclone.conf)"
+OFFSITE_STATUS="$(uci_get offsite_status /etc/teslamate-onekey/offsite-status.json)"
+OFFSITE_REMOTE="$(uci_get offsite_remote '')"
+COMPOSE_DIR="$(uci_get compose_dir '')"
+LAN_IP="$(uci_get lan_ip '')"
+TM_PORT="$(uci_get teslamate_port 4000)"
+GF_PORT="$(uci_get grafana_port 3000)"
+TM_CONTAINER="$(uci_get teslamate_container '')"
+DB_CONTAINER="$(uci_get db_container '')"
+GF_CONTAINER="$(uci_get grafana_container '')"
+MQ_CONTAINER="$(uci_get mosquitto_container '')"
+
+if [ -f "${SCRIPTS_DIR}/lib.sh" ]; then
+    # shellcheck source=/dev/null
+    . "${SCRIPTS_DIR}/lib.sh"
+fi
+
+json_escape() {
+    if command -v tm_json_escape >/dev/null 2>&1; then
+        tm_json_escape "$1"
+    else
+        printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | awk '
+            BEGIN { ORS="" }
+            { if (NR > 1) print "\\n"; print $0 }
+        '
+    fi
+}
+
+json_field() {
+    raw="$1"
+    field="$2"
+    if command -v jsonfilter >/dev/null 2>&1; then
+        printf '%s' "$raw" | jsonfilter -e "@.${field}" 2>/dev/null || true
+    else
+        printf '%s' "$raw" | sed -n "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1
+    fi
+}
+
+json_num_field() {
+    raw="$1"
+    field="$2"
+    if command -v jsonfilter >/dev/null 2>&1; then
+        printf '%s' "$raw" | jsonfilter -e "@.${field}" 2>/dev/null || true
+    else
+        printf '%s' "$raw" | sed -n "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p" | head -n 1
+    fi
+}
+
+detect_container() {
+    svc="$1"
+    configured="$2"
+    if [ -n "$configured" ]; then
+        printf '%s' "$configured"
+        return 0
+    fi
+    command -v docker >/dev/null 2>&1 || return 1
+    case "$svc" in
+        teslamate)
+            for c in teslamate teslamate-teslamate-1 teslamate_teslamate_1; do
+                docker inspect "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
+            done
+            docker ps -a --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -F '\t' '$2 ~ /teslamate\/teslamate/ {print $1; exit}'
+            ;;
+        grafana)
+            for c in teslamate-grafana teslamate-grafana-1 teslamate_grafana_1 grafana; do
+                docker inspect "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
+            done
+            docker ps -a --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -F '\t' '$2 ~ /grafana/ {print $1; exit}'
+            ;;
+        database)
+            for c in teslamate-database teslamate-database-1 teslamate_database_1 database postgres; do
+                docker inspect "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
+            done
+            docker ps -a --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -F '\t' '$2 ~ /^postgres(:|$)/ {print $1; exit}'
+            ;;
+        mosquitto)
+            for c in teslamate-mosquitto teslamate-mosquitto-1 teslamate_mosquitto_1 mosquitto; do
+                docker inspect "$c" >/dev/null 2>&1 && { printf '%s' "$c"; return 0; }
+            done
+            docker ps -a --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -F '\t' '$2 ~ /mosquitto/ {print $1; exit}'
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+inspect_container_json() {
+    svc="$1"
+    cname="$2"
+    if [ -z "$cname" ] || ! command -v docker >/dev/null 2>&1 || ! docker inspect "$cname" >/dev/null 2>&1; then
+        printf '{"service":"%s","name":"未知","status":"未知","running":false,"image":"未知","version":"未知"}' "$svc"
+        return 0
+    fi
+    state_status="$(docker inspect -f '{{.State.Status}}' "$cname" 2>/dev/null || echo '未知')"
+    running="$(docker inspect -f '{{.State.Running}}' "$cname" 2>/dev/null || echo 'false')"
+    image="$(docker inspect -f '{{.Config.Image}}' "$cname" 2>/dev/null || echo '未知')"
+    ver="未知"
+    case "$image" in
+        *:*) ver="${image##*:}" ;;
+    esac
+    [ "$running" = "true" ] || running="false"
+    printf '{"service":"%s","name":"%s","status":"%s","running":%s,"image":"%s","version":"%s"}' \
+        "$svc" \
+        "$(json_escape "$cname")" \
+        "$(json_escape "${state_status:-未知}")" \
+        "$running" \
+        "$(json_escape "${image:-未知}")" \
+        "$(json_escape "${ver:-未知}")"
+}
+
+handle_perm_audit() {
+    checked_at="$(date '+%Y-%m-%d %H:%M:%S')"
+    verify_script=""
+    if [ -f "${SCRIPTS_DIR}/../istoreos/verify-install.sh" ]; then
+        verify_script="${SCRIPTS_DIR}/../istoreos/verify-install.sh"
+    elif [ -f "/usr/share/teslamate-onekey/istoreos/verify-install.sh" ]; then
+        verify_script="/usr/share/teslamate-onekey/istoreos/verify-install.sh"
+    fi
+    if [ -z "$verify_script" ]; then
+        printf '{"ok":true,"available":false,"checked_at":"%s","all_ok":false,"alert_red_dot":false,"alert_code":"","checked_count":0,"failed_count":0,"items":[]}\n' "$checked_at"
+        return 0
+    fi
+    if [ -n "$COMPOSE_DIR" ]; then
+        out="$(sh "$verify_script" --perm-audit-json --compose-dir "$COMPOSE_DIR" 2>/dev/null || true)"
+    else
+        out="$(sh "$verify_script" --perm-audit-json 2>/dev/null || true)"
+    fi
+    case "$out" in
+        \{*\"checked_count\"*\}) printf '%s\n' "$out" ;;
+        *) printf '{"ok":true,"available":false,"checked_at":"%s","all_ok":false,"alert_red_dot":false,"alert_code":"","checked_count":0,"failed_count":0,"items":[]}\n' "$checked_at" ;;
+    esac
+}
+
+handle_status() {
+    checked_at="$(date '+%Y-%m-%d %H:%M:%S')"
+    if [ -z "$LAN_IP" ] && command -v uci >/dev/null 2>&1; then
+        LAN_IP="$(uci -q get network.lan.ipaddr 2>/dev/null || true)"
+    fi
+    tm_c="$(detect_container teslamate "$TM_CONTAINER" || true)"
+    gf_c="$(detect_container grafana "$GF_CONTAINER" || true)"
+    db_c="$(detect_container database "$DB_CONTAINER" || true)"
+    mq_c="$(detect_container mosquitto "$MQ_CONTAINER" || true)"
+
+    health="未知"
+    probe_host="${LAN_IP:-127.0.0.1}"
+    if command -v curl >/dev/null 2>&1; then
+        if curl -fsS --max-time 4 "http://${probe_host}:${TM_PORT}/health_check" >/dev/null 2>&1; then
+            health="正常"
+        else
+            health="异常或未响应"
+        fi
+    elif command -v wget >/dev/null 2>&1; then
+        if wget -qO- -T 4 "http://${probe_host}:${TM_PORT}/health_check" >/dev/null 2>&1; then
+            health="正常"
+        else
+            health="异常或未响应"
+        fi
+    fi
+
+    grafana_token_configured="false"
+    [ -f "$GRAFANA_ENV" ] && grafana_token_configured="true"
+
+    perm_audit_json="$(handle_perm_audit)"
+
+    printf '{"ok":true,"checked_at":"%s","lan_ip":"%s","teslamate_port":"%s","grafana_port":"%s","health_check":"%s","grafana_token_configured":%s,"perm_audit":%s,"containers":[%s,%s,%s,%s]}\n' \
+        "$checked_at" \
+        "$(json_escape "${LAN_IP:-}")" \
+        "$(json_escape "$TM_PORT")" \
+        "$(json_escape "$GF_PORT")" \
+        "$(json_escape "$health")" \
+        "$grafana_token_configured" \
+        "$perm_audit_json" \
+        "$(inspect_container_json teslamate "$tm_c")" \
+        "$(inspect_container_json grafana "$gf_c")" \
+        "$(inspect_container_json database "$db_c")" \
+        "$(inspect_container_json mosquitto "$mq_c")"
+}
+
+handle_get_logs() {
+    checked_at="$(date '+%Y-%m-%d %H:%M:%S')"
+    input="$(cat)"
+    svc="$(json_field "$input" service)"
+    lines="$(json_num_field "$input" lines)"
+
+    case "$svc" in
+        teslamate) target="$(detect_container teslamate "$TM_CONTAINER" || true)" ;;
+        grafana)   target="$(detect_container grafana "$GF_CONTAINER" || true)" ;;
+        database)  target="$(detect_container database "$DB_CONTAINER" || true)" ;;
+        mosquitto) target="$(detect_container mosquitto "$MQ_CONTAINER" || true)" ;;
+        *)
+            printf '{"ok":false,"error":"非法服务参数（不在白名单中）","checked_at":"%s"}\n' "$checked_at"
+            return 0
+            ;;
+    esac
+
+    case "$lines" in
+        50|100|200) ;;
+        *) lines="50" ;;
+    esac
+
+    if [ -z "$target" ] || ! command -v docker >/dev/null 2>&1; then
+        printf '{"ok":false,"service":"%s","container":"未知","error":"未找到对应容器或 docker 不可用","checked_at":"%s"}\n' "$svc" "$checked_at"
+        return 0
+    fi
+
+    if command -v tm_sanitize_stream >/dev/null 2>&1; then
+        raw_logs="$(docker logs --tail "$lines" "$target" 2>&1 | tm_sanitize_stream || true)"
+    else
+        raw_logs="$(docker logs --tail "$lines" "$target" 2>&1 || true)"
+    fi
+    [ -n "$raw_logs" ] || raw_logs="(暂无日志输出)"
+
+    printf '{"ok":true,"service":"%s","container":"%s","lines":%s,"checked_at":"%s","logs":"%s"}\n' \
+        "$svc" \
+        "$(json_escape "$target")" \
+        "$lines" \
+        "$checked_at" \
+        "$(json_escape "$raw_logs")"
+}
+
+handle_task_status() {
+    input="$(cat)"
+    tid="$(json_field "$input" task_id)"
+    sh "${SCRIPTS_DIR}/task-runner.sh" --status "$tid" || true
+}
+
+handle_backup_schedule_set() {
+    input="$(cat)"
+    en="$(json_field "$input" enabled)"
+    [ -n "$en" ] || en="$(json_num_field "$input" enabled)"
+    hr="$(json_field "$input" hour)"
+    [ -n "$hr" ] || hr="$(json_num_field "$input" hour)"
+    mn="$(json_field "$input" minute)"
+    [ -n "$mn" ] || mn="$(json_num_field "$input" minute)"
+    wd="$(json_field "$input" weekday)"
+    kc="$(json_field "$input" keep_count)"
+    [ -n "$kc" ] || kc="$(json_num_field "$input" keep_count)"
+
+    sh "${SCRIPTS_DIR}/backup-manage.sh" --set-schedule \
+        --backup-dir "$BACKUP_DIR" \
+        --config "$ONEKEY_ENV" \
+        --scripts-dir "$SCRIPTS_DIR" \
+        --enabled "${en:-0}" \
+        --hour "${hr:-3}" \
+        --minute "${mn:-30}" \
+        --weekday "${wd:-*}" \
+        --keep-count "${kc:-7}" \
+        --json || true
+}
+
+handle_backup_delete() {
+    input="$(cat)"
+    fname="$(json_field "$input" file)"
+    cname="$(json_field "$input" confirm_name)"
+    ctok="$(json_field "$input" confirm_token)"
+    sh "${SCRIPTS_DIR}/backup-manage.sh" --delete \
+        --backup-dir "$BACKUP_DIR" \
+        --file "$fname" \
+        --confirm-name "$cname" \
+        --confirm-token "$ctok" \
+        --json || true
+}
+
+handle_backup_pin() {
+    input="$(cat)"
+    fname="$(json_field "$input" file)"
+    pinned="$(json_field "$input" pinned)"
+    [ -n "$pinned" ] || pinned="$(json_num_field "$input" pinned)"
+    sh "${SCRIPTS_DIR}/backup-manage.sh" --pin \
+        --backup-dir "$BACKUP_DIR" \
+        --file "$fname" \
+        --pinned "${pinned:-0}" \
+        --json || true
+}
+
+handle_run_upgrade() {
+    input="$(cat)"
+    tver="$(json_field "$input" target_version)"
+    cdir="$(json_field "$input" compose_dir)"
+    conf="$(json_field "$input" confirm_upgrade)"
+    [ -n "$cdir" ] || cdir="$COMPOSE_DIR"
+
+    if [ "$conf" != "YES" ]; then
+        printf '{"ok":false,"error":"安全拦截：必须明确确认升级（confirm_upgrade=YES）"}\n'
+        return 0
+    fi
+
+    # 校验目标版本（如提供）
+    if [ -n "$tver" ]; then
+        if ! printf '%s' "$tver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)?$'; then
+            printf '{"ok":false,"error":"目标版本号格式非法（禁止 latest 或特殊字符）"}\n'
+            return 0
+        fi
+    fi
+
+    set -- sh "${SCRIPTS_DIR}/upgrade.sh" \
+        --config "$ONEKEY_ENV" \
+        --grafana-env "$GRAFANA_ENV" \
+        --backup-dir "$BACKUP_DIR" \
+        --confirm-upgrade YES \
+        --json
+    [ -n "$cdir" ] && set -- "$@" --compose-dir "$cdir"
+    [ -n "$tver" ] && set -- "$@" --target-version "$tver"
+
+    sh "${SCRIPTS_DIR}/task-runner.sh" --start upgrade -- "$@" || true
+}
+
+handle_run_rollback() {
+    input="$(cat)"
+    conf="$(json_field "$input" confirm_rollback)"
+    cbak="$(json_field "$input" confirm_backup)"
+    if [ "$conf" != "YES" ] || [ -z "$cbak" ]; then
+        printf '{"ok":false,"error":"安全拦截：双回滚必须传入 confirm_rollback=YES 与 confirm_backup"}\n'
+        return 0
+    fi
+    sh "${SCRIPTS_DIR}/task-runner.sh" --start rollback -- \
+        sh "${SCRIPTS_DIR}/rollback.sh" \
+        --backup-dir "$BACKUP_DIR" \
+        --grafana-env "$GRAFANA_ENV" \
+        --confirm-rollback YES \
+        --confirm-backup "$cbak" \
+        --json || true
+}
+
+handle_bundle_export() {
+    input="$(cat)"
+    req_gf="$(json_field "$input" require_grafana_db)"
+    umask 077
+    pass_tmp="$(mktemp /tmp/tm-rpcd-pass.XXXXXX)"
+    chmod 600 "$pass_tmp"
+    printf '%s' "$input" > "$pass_tmp"
+
+    set -- sh "${SCRIPTS_DIR}/bundle.sh" --export \
+        --config "$ONEKEY_ENV" \
+        --grafana-env "$GRAFANA_ENV" \
+        --backup-dir "$BACKUP_DIR" \
+        --json
+    [ -n "$COMPOSE_DIR" ] && set -- "$@" --compose-dir "$COMPOSE_DIR"
+    [ "$req_gf" = "1" ] && set -- "$@" --require-grafana-db
+
+    TM_TASK_STDIN_FILE="$pass_tmp" sh "${SCRIPTS_DIR}/task-runner.sh" --start bundle_export -- "$@" || {
+        rm -f "$pass_tmp" 2>/dev/null || true
+    }
+}
+
+handle_bundle_inspect() {
+    input="$(cat)"
+    fname="$(json_field "$input" file)"
+    printf '%s' "$input" | sh "${SCRIPTS_DIR}/bundle.sh" --inspect \
+        --config "$ONEKEY_ENV" \
+        --backup-dir "$BACKUP_DIR" \
+        --file "$fname" \
+        --json || true
+}
+
+handle_bundle_import() {
+    input="$(cat)"
+    fname="$(json_field "$input" file)"
+    cimp="$(json_field "$input" confirm_import)"
+    cbun="$(json_field "$input" confirm_bundle)"
+    if [ "$cimp" != "YES" ] || [ -z "$cbun" ] || [ "$cbun" != "$fname" ]; then
+        printf '{"ok":false,"error":"安全拦截：导入加密包必须通过多重确认（confirm_import=YES 且文件名匹配）"}\n'
+        return 0
+    fi
+    umask 077
+    pass_tmp="$(mktemp /tmp/tm-rpcd-pass.XXXXXX)"
+    chmod 600 "$pass_tmp"
+    printf '%s' "$input" > "$pass_tmp"
+
+    set -- sh "${SCRIPTS_DIR}/bundle.sh" --import \
+        --config "$ONEKEY_ENV" \
+        --grafana-env "$GRAFANA_ENV" \
+        --backup-dir "$BACKUP_DIR" \
+        --file "$fname" \
+        --confirm-import YES \
+        --confirm-bundle "$cbun" \
+        --json
+    [ -n "$COMPOSE_DIR" ] && set -- "$@" --compose-dir "$COMPOSE_DIR"
+
+    TM_TASK_STDIN_FILE="$pass_tmp" sh "${SCRIPTS_DIR}/task-runner.sh" --start bundle_import -- "$@" || {
+        rm -f "$pass_tmp" 2>/dev/null || true
+    }
+}
+
+handle_port_check() {
+    input="$(cat)"
+    tp="$(json_field "$input" teslamate_port)"
+    gp="$(json_field "$input" grafana_port)"
+    sh "${SCRIPTS_DIR}/port-change.sh" --check-only \
+        --config "$ONEKEY_ENV" \
+        --grafana-env "$GRAFANA_ENV" \
+        --teslamate-port "$tp" \
+        --grafana-port "$gp" \
+        --json || true
+}
+
+handle_port_change() {
+    input="$(cat)"
+    tp="$(json_field "$input" teslamate_port)"
+    gp="$(json_field "$input" grafana_port)"
+    cdir="$(json_field "$input" compose_dir)"
+    conf="$(json_field "$input" confirm_port)"
+    [ -n "$cdir" ] || cdir="$COMPOSE_DIR"
+    if [ "$conf" != "YES" ]; then
+        printf '{"ok":false,"error":"安全拦截：修改端口必须传入 confirm_port=YES"}\n'
+        return 0
+    fi
+    set -- sh "${SCRIPTS_DIR}/port-change.sh" --apply \
+        --config "$ONEKEY_ENV" \
+        --grafana-env "$GRAFANA_ENV" \
+        --teslamate-port "$tp" \
+        --grafana-port "$gp" \
+        --confirm-port YES \
+        --json
+    [ -n "$cdir" ] && set -- "$@" --compose-dir "$cdir"
+    sh "${SCRIPTS_DIR}/task-runner.sh" --start port_change -- "$@" || true
+}
+
+handle_docker_prune_images() {
+    input="$(cat)"
+    conf="$(json_field "$input" confirm_prune)"
+    if [ "$conf" != "PRUNE_IMAGES" ]; then
+        printf '{"ok":false,"error":"安全拦截：清理悬空镜像必须传入 confirm_prune=PRUNE_IMAGES"}\n'
+        return 0
+    fi
+    sh "${SCRIPTS_DIR}/task-runner.sh" --start docker_prune -- \
+        sh "${SCRIPTS_DIR}/docker-disk.sh" --prune-dangling --confirm PRUNE_IMAGES --json || true
+}
+
+case "${1:-}" in
+    list)
+        cat <<'EOF'
+{
+  "status": {},
+  "deps_check": {},
+  "token_status": {},
+  "zh_status": {},
+  "apply_zh": {},
+  "check_update": {},
+  "run_backup": {},
+  "fakeip_check": {},
+  "get_logs": {
+    "service": "string",
+    "lines": 50
+  },
+  "backup_list": {},
+  "backup_schedule_get": {},
+  "backup_schedule_set": {
+    "enabled": "string",
+    "hour": "string",
+    "minute": "string",
+    "weekday": "string",
+    "keep_count": "string"
+  },
+  "backup_delete": {
+    "file": "string",
+    "confirm_name": "string",
+    "confirm_token": "string"
+  },
+  "backup_pin": {
+    "file": "string",
+    "pinned": "string"
+  },
+  "backup_prune_dryrun": {},
+  "grafana_change_password": {
+    "mode": "string",
+    "username": "string",
+    "old_password": "string",
+    "new_password": "string",
+    "confirm_password": "string"
+  },
+  "cn_dashboards_status": {},
+  "cn_dashboards_check": {
+    "repo": "string"
+  },
+  "cn_dashboards_import": {
+    "repo": "string",
+    "source_dir": "string"
+  },
+  "cn_dashboards_verify": {
+    "repo": "string"
+  },
+  "run_upgrade": {
+    "target_version": "string",
+    "compose_dir": "string",
+    "confirm_upgrade": "string"
+  },
+  "rollback_dryrun": {},
+  "run_rollback": {
+    "confirm_rollback": "string",
+    "confirm_backup": "string"
+  },
+  "task_status": {
+    "task_id": "string"
+  },
+  "task_list": {},
+  "bundle_list": {},
+  "bundle_export": {
+    "passphrase": "string",
+    "confirm_passphrase": "string",
+    "require_grafana_db": "string"
+  },
+  "bundle_inspect": {
+    "file": "string",
+    "passphrase": "string"
+  },
+  "bundle_import": {
+    "file": "string",
+    "passphrase": "string",
+    "confirm_import": "string",
+    "confirm_bundle": "string"
+  },
+  "port_get": {},
+  "port_check": {
+    "teslamate_port": "string",
+    "grafana_port": "string"
+  },
+  "port_change": {
+    "teslamate_port": "string",
+    "grafana_port": "string",
+    "compose_dir": "string",
+    "confirm_port": "string"
+  },
+  "diag_preview": {},
+  "diag_generate": {},
+  "diag_summary": {},
+  "docker_disk": {},
+  "docker_prune_images": {
+    "confirm_prune": "string"
+  },
+  "perm_audit": {},
+  "alert_status": {},
+  "alert_config_get": {},
+  "alert_config_set": {
+    "enabled": "boolean",
+    "type": "string",
+    "webhook_url": "string",
+    "clear_url": "boolean",
+    "secret": "string",
+    "clear_secret": "boolean",
+    "telegram_chat_id": "string",
+    "cooldown_hours": "number",
+    "disk_warn_mb": "number"
+  },
+  "alert_test": {},
+  "wizard_status": {},
+  "wizard_step": {
+    "step": "string",
+    "lan_ip": "string",
+    "teslamate_port": "number",
+    "grafana_port": "number",
+    "tz": "string",
+    "cn_dashboards_tarball": "string",
+    "overwrite": "boolean",
+    "confirm_overwrite": "string",
+    "confirm_ack": "string"
+  },
+  "wizard_rollback": {
+    "confirm_rollback": "string",
+    "confirm_ack": "string",
+    "delete_env": "boolean",
+    "confirm_delete_env": "string"
+  },
+  "offsite_status": {},
+  "offsite_config_get": {},
+  "offsite_upload": {
+    "remote": "string",
+    "file": "string",
+    "dry_run": "boolean"
+  }
+}
+EOF
+        ;;
+    call)
+        case "${2:-}" in
+            status)
+                handle_status
+                ;;
+            deps_check)
+                sh "${SCRIPTS_DIR}/lib.sh" --check-deps --json
+                ;;
+            token_status)
+                sh "${SCRIPTS_DIR}/token-status.sh" --config "$ONEKEY_ENV" --json
+                ;;
+            zh_status)
+                sh "${SCRIPTS_DIR}/zh-pack/apply-zh.sh" --config "$GRAFANA_ENV" --status --json
+                ;;
+            apply_zh)
+                # 异步执行，防 LuCI 超时
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start apply_zh -- \
+                    sh "${SCRIPTS_DIR}/zh-pack/apply-zh.sh" --config "$GRAFANA_ENV" --json
+                ;;
+            check_update)
+                sh "${SCRIPTS_DIR}/check-update.sh" --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --json
+                ;;
+            run_backup)
+                # 异步执行，防大数据量 pg_dump 超时（手动触发显式标记 --source manual）
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start backup -- \
+                    sh "${SCRIPTS_DIR}/backup.sh" --source manual --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --non-interactive --json
+                ;;
+            fakeip_check)
+                sh "${SCRIPTS_DIR}/fakeip-check.sh" --config "$ONEKEY_ENV" --json
+                ;;
+            get_logs)
+                handle_get_logs
+                ;;
+            backup_list)
+                sh "${SCRIPTS_DIR}/backup-manage.sh" --list --backup-dir "$BACKUP_DIR" --json
+                ;;
+            backup_schedule_get)
+                sh "${SCRIPTS_DIR}/backup-manage.sh" --get-schedule --backup-dir "$BACKUP_DIR" --json
+                ;;
+            backup_schedule_set)
+                handle_backup_schedule_set
+                ;;
+            backup_delete)
+                handle_backup_delete
+                ;;
+            backup_pin)
+                handle_backup_pin
+                ;;
+            backup_prune_dryrun)
+                sh "${SCRIPTS_DIR}/backup-manage.sh" --prune --dry-run --backup-dir "$BACKUP_DIR" --json || true
+                ;;
+            grafana_change_password)
+                # 直接通过 stdin 管道透传 JSON，密码绝不进入命令行参数或日志
+                sh "${SCRIPTS_DIR}/grafana-password.sh" --config "$GRAFANA_ENV" --json || true
+                ;;
+            cn_dashboards_status)
+                sh "${SCRIPTS_DIR}/cn-dashboards.sh" --status --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$CN_DASH_REPO" --json || true
+                ;;
+            cn_dashboards_check)
+                input="$(cat)"
+                req_repo="$(json_field "$input" repo)"
+                [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
+                sh "${SCRIPTS_DIR}/cn-dashboards.sh" --check-update --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json || true
+                ;;
+            cn_dashboards_import)
+                input="$(cat)"
+                req_repo="$(json_field "$input" repo)"
+                req_dir="$(json_field "$input" source_dir)"
+                [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
+                set -- sh "${SCRIPTS_DIR}/cn-dashboards.sh" --import --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json
+                [ -n "$req_dir" ] && set -- "$@" --source-dir "$req_dir"
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start cn_dashboards -- "$@" || true
+                ;;
+            cn_dashboards_verify)
+                input="$(cat)"
+                req_repo="$(json_field "$input" repo)"
+                [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start cn_dashboards -- \
+                    sh "${SCRIPTS_DIR}/cn-dashboards.sh" --verify-reimport --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json || true
+                ;;
+            run_upgrade)
+                handle_run_upgrade
+                ;;
+            rollback_dryrun)
+                sh "${SCRIPTS_DIR}/rollback.sh" --backup-dir "$BACKUP_DIR" --dry-run --json || true
+                ;;
+            run_rollback)
+                handle_run_rollback
+                ;;
+            task_status)
+                handle_task_status
+                ;;
+            task_list)
+                sh "${SCRIPTS_DIR}/task-runner.sh" --list
+                ;;
+            bundle_list)
+                sh "${SCRIPTS_DIR}/bundle.sh" --list --backup-dir "$BACKUP_DIR" --json || true
+                ;;
+            bundle_export)
+                handle_bundle_export
+                ;;
+            bundle_inspect)
+                handle_bundle_inspect
+                ;;
+            bundle_import)
+                handle_bundle_import
+                ;;
+            port_get)
+                sh "${SCRIPTS_DIR}/port-change.sh" --get --config "$ONEKEY_ENV" --grafana-env "$GRAFANA_ENV" --json || true
+                ;;
+            port_check)
+                handle_port_check
+                ;;
+            port_change)
+                handle_port_change
+                ;;
+            diag_preview)
+                sh "${SCRIPTS_DIR}/diag-bundle.sh" --preview --json || true
+                ;;
+            diag_generate)
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start diag_bundle -- \
+                    sh "${SCRIPTS_DIR}/diag-bundle.sh" --generate --config "$ONEKEY_ENV" --json || true
+                ;;
+            diag_summary)
+                sh "${SCRIPTS_DIR}/diag-bundle.sh" --summary-json --config "$ONEKEY_ENV" || true
+                ;;
+            docker_disk)
+                sh "${SCRIPTS_DIR}/docker-disk.sh" --usage --json || true
+                ;;
+            docker_prune_images)
+                handle_docker_prune_images
+                ;;
+            perm_audit)
+                handle_perm_audit
+                ;;
+            alert_status)
+                set -- sh "${SCRIPTS_DIR}/alert-engine.sh" --status --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --cn-state "$CN_DASH_STATE" --json
+                [ -n "$COMPOSE_DIR" ] && set -- "$@" --compose-dir "$COMPOSE_DIR"
+                "$@" || true
+                ;;
+            alert_config_get)
+                sh "${SCRIPTS_DIR}/alert-engine.sh" --config-get --json || true
+                ;;
+            alert_config_set)
+                # 通过 stdin 管道透传 JSON，webhook_url 与 secret 绝不进命令行参数或日志
+                sh "${SCRIPTS_DIR}/alert-engine.sh" --config-set --json || true
+                ;;
+            alert_test)
+                sh "${SCRIPTS_DIR}/alert-engine.sh" --test --json || true
+                ;;
+            wizard_status)
+                sh "${SCRIPTS_DIR}/wizard.sh" --status --state-file "$WIZARD_STATE" --compose-dir "${COMPOSE_DIR:-/opt/teslamate}" --json || true
+                ;;
+            wizard_step)
+                input="$(cat)"
+                req_step="$(json_field "$input" step)"
+                req_ip="$(json_field "$input" lan_ip)"
+                req_tp="$(printf '%s' "$input" | sed -n 's/.*"teslamate_port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+                req_gp="$(printf '%s' "$input" | sed -n 's/.*"grafana_port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+                req_tz="$(json_field "$input" tz)"
+                req_tar="$(json_field "$input" cn_dashboards_tarball)"
+                req_co="$(json_field "$input" confirm_overwrite)"
+                req_ack="$(json_field "$input" confirm_ack)"
+                req_ow=0
+                printf '%s' "$input" | grep -Eq '"overwrite"[[:space:]]*:[[:space:]]*true' && req_ow=1
+                set -- sh "${SCRIPTS_DIR}/wizard.sh" --step "$req_step" --state-file "$WIZARD_STATE" --compose-dir "${COMPOSE_DIR:-/opt/teslamate}" --json
+                [ -n "$req_ip" ] && set -- "$@" --lan-ip "$req_ip"
+                [ -n "$req_tp" ] && set -- "$@" --teslamate-port "$req_tp"
+                [ -n "$req_gp" ] && set -- "$@" --grafana-port "$req_gp"
+                [ -n "$req_tz" ] && set -- "$@" --tz "$req_tz"
+                [ -n "$req_tar" ] && set -- "$@" --cn-dashboards-tarball "$req_tar"
+                [ "$req_ow" -eq 1 ] && set -- "$@" --overwrite
+                [ -n "$req_co" ] && set -- "$@" --confirm-overwrite "$req_co"
+                [ -n "$req_ack" ] && set -- "$@" --confirm-ack "$req_ack"
+                if [ "$req_step" = "5" ] || [ "$req_step" = "deploy_containers" ]; then
+                    sh "${SCRIPTS_DIR}/task-runner.sh" --start wizard_deploy -- "$@" || true
+                else
+                    "$@" || true
+                fi
+                ;;
+            wizard_rollback)
+                input="$(cat)"
+                req_rb="$(json_field "$input" confirm_rollback)"
+                req_ack="$(json_field "$input" confirm_ack)"
+                req_de="$(json_field "$input" confirm_delete_env)"
+                req_del=0
+                printf '%s' "$input" | grep -Eq '"delete_env"[[:space:]]*:[[:space:]]*true' && req_del=1
+                set -- sh "${SCRIPTS_DIR}/wizard.sh" --rollback --state-file "$WIZARD_STATE" --compose-dir "${COMPOSE_DIR:-/opt/teslamate}" --confirm-rollback "$req_rb" --confirm-ack "$req_ack" --json
+                if [ "$req_del" -eq 1 ]; then
+                    set -- "$@" --delete-env --confirm-delete-env "$req_de"
+                fi
+                "$@" || true
+                ;;
+            offsite_status)
+                set -- sh "${SCRIPTS_DIR}/offsite-backup.sh" --status --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --rclone-conf "$RCLONE_CONF" --status-file "$OFFSITE_STATUS" --json
+                [ -n "$OFFSITE_REMOTE" ] && set -- "$@" --remote "$OFFSITE_REMOTE"
+                "$@" || true
+                ;;
+            offsite_config_get)
+                set -- sh "${SCRIPTS_DIR}/offsite-backup.sh" --config-show --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --rclone-conf "$RCLONE_CONF" --json
+                [ -n "$OFFSITE_REMOTE" ] && set -- "$@" --remote "$OFFSITE_REMOTE"
+                "$@" || true
+                ;;
+            offsite_upload)
+                input="$(cat)"
+                req_remote="$(json_field "$input" remote)"
+                req_file="$(json_field "$input" file)"
+                req_dry=0
+                printf '%s' "$input" | grep -Eq '"dry_run"[[:space:]]*:[[:space:]]*true' && req_dry=1
+                set -- sh "${SCRIPTS_DIR}/offsite-backup.sh" --upload --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --rclone-conf "$RCLONE_CONF" --status-file "$OFFSITE_STATUS" --json
+                if [ -n "$req_remote" ]; then
+                    set -- "$@" --remote "$req_remote"
+                elif [ -n "$OFFSITE_REMOTE" ]; then
+                    set -- "$@" --remote "$OFFSITE_REMOTE"
+                fi
+                [ -n "$req_file" ] && set -- "$@" --file "$req_file"
+                [ "$req_dry" -eq 1 ] && set -- "$@" --dry-run
+                "$@" || true
+                ;;
+            *)
+                printf '{"ok":false,"error":"不支持的 RPC 方法"}\n'
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        printf '{"ok":false,"error":"用法: luci.teslamate {list|call <method>}"}\n'
+        exit 1
+        ;;
+esac

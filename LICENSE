@@ -1,0 +1,33 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (C) 2026 TeslaMate Manager Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.txt>.
+
+---
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+Upstream & Third-Party Attribution:
+- TeslaMate (https://github.com/teslamate-org/teslamate) — AGPL-3.0-or-later (since v3.0.0).
+  This project is an independent, unofficial maintenance toolkit and is not affiliated with
+  or endorsed by Tesla, Inc. or the TeslaMate maintainers.
+- TeslaMate Chinese Dashboards by wjsall (https://github.com/wjsall/teslamate-chinese-dashboards)
+  — AGPL-3.0-or-later. Used only via on-demand local import; no upstream dashboard JSON files
+  are redistributed in this repository.
+- This repository distributes only original scripts, LuCI frontend/backend code, documentation,
+  and a standalone EN->ZH panel title map (`common/zh-pack/zh_map.json`).
+
+Note: The canonical full text of AGPL-3.0 is available at https://www.gnu.org/licenses/agpl-3.0.txt
+and should be reviewed if you redistribute modified versions or offer this software as a network service.

@@ -1,0 +1,21 @@
+# Secrets and runtime environment files
+.env
+*.env
+!common/.env.example
+grafana.env
+onekey.env
+
+# Backups and database dumps
+*.dump
+*.sql
+*.sql.gz
+*.sha256
+*.meta
+backups/
+
+# Local temporary / editor files
+*.bak
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

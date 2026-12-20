@@ -1,0 +1,347 @@
+#!/bin/sh
+# OpenWrt / iStoreOS 24.10 LuCI 浏览器下载与上传统一审计 CGI（二期第二批）
+# 统一审计防线：
+# 1. 强认证：通过 OpenWrt ubus session access 校验当前 LuCI 会话与 ACL 权限，未登录或无权限一律 403
+# 2. 动作白名单：仅允许 download_bundle / download_diag / upload_bundle
+# 3. 防路径穿越：严格正则校验文件名 + 禁止符号链接 + 锁定受控目录（严禁 /www）
+# 4. 大小限制与坏包拦截：上传硬上限 256MB，校验 Salted__ 魔数，坏包立即删除并返回 400
+# 5. 同源校验（CSRF 防护）：upload_bundle 强制校验 Origin/Referer 与当前 Host/Scheme 同源，跨站或缺失一律 403
+# 6. 审计日志：仅记录时间、动作、文件名、大小与结果，绝不记录口令、令牌或文件内容
+
+set -eu
+
+SCRIPTS_DIR="/usr/share/teslamate-onekey/common"
+BACKUP_DIR="/var/backups/teslamate-onekey"
+DIAG_DIR="/tmp/teslamate-onekey-diag"
+AUDIT_LOG="/tmp/teslamate-onekey-transfer-audit.log"
+MAX_UPLOAD_BYTES=268435456 # 256MB
+
+if command -v uci >/dev/null 2>&1; then
+    v_sd="$(uci -q get teslamate.main.scripts_dir 2>/dev/null || true)"
+    [ -n "$v_sd" ] && SCRIPTS_DIR="$v_sd"
+    v_bd="$(uci -q get teslamate.main.backup_dir 2>/dev/null || true)"
+    [ -n "$v_bd" ] && BACKUP_DIR="$v_bd"
+fi
+
+if [ -f "${SCRIPTS_DIR}/lib.sh" ]; then
+    # shellcheck source=/dev/null
+    . "${SCRIPTS_DIR}/lib.sh"
+fi
+
+audit_log() {
+    act="$1"
+    fname="$2"
+    size="$3"
+    result="$4"
+    umask 077
+    printf '%s action=%s file=%s size=%s result=%s\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" "$act" "$fname" "$size" "$result" >> "$AUDIT_LOG" 2>/dev/null || true
+    chmod 600 "$AUDIT_LOG" 2>/dev/null || true
+}
+
+send_json() {
+    status_line="$1"
+    body="$2"
+    printf 'Status: %s\r\n' "$status_line"
+    printf 'Content-Type: application/json; charset=utf-8\r\n'
+    printf 'Cache-Control: no-store\r\n'
+    printf 'X-Content-Type-Options: nosniff\r\n'
+    printf '\r\n'
+    printf '%s\n' "$body"
+    exit 0
+}
+
+# 从 QUERY_STRING 提取单个参数（仅限安全 ASCII）
+qs_param() {
+    key="$1"
+    qs="${QUERY_STRING:-}"
+    old_ifs="$IFS"
+    IFS='&'
+    for pair in $qs; do
+        k="${pair%%=*}"
+        if [ "$k" = "$key" ]; then
+            IFS="$old_ifs"
+            printf '%s' "${pair#*=}"
+            return 0
+        fi
+    done
+    IFS="$old_ifs"
+    printf ''
+}
+
+# 从 Cookie 或 X-LuCI-Token 提取 LuCI ubus session id
+extract_session_id() {
+    sid=""
+    if [ -n "${HTTP_X_LUCI_TOKEN:-}" ]; then
+        sid="$HTTP_X_LUCI_TOKEN"
+    elif [ -n "${HTTP_COOKIE:-}" ]; then
+        sid="$(printf '%s' "$HTTP_COOKIE" | tr ';' '\n' | sed 's/^[[:space:]]*//' | awk -F'=' '
+            $1 == "sysauth_https" || $1 == "sysauth_http" || $1 == "sysauth" { print $2; exit }
+        ')"
+    fi
+    # 严格限制 session id 仅含十六进制字符，防注入
+    if printf '%s' "$sid" | grep -Eq '^[a-fA-F0-9]{32,64}$'; then
+        printf '%s' "$sid"
+        return 0
+    fi
+    return 1
+}
+
+# 归一化 authority（转小写，去掉对应 scheme 的默认端口 :80 / :443）
+normalize_authority() {
+    sch="$1"
+    auth="$(printf '%s' "$2" | tr 'A-Z' 'a-z')"
+    if [ "$sch" = "http" ]; then
+        case "$auth" in *:80) auth="${auth%:80}" ;; esac
+    elif [ "$sch" = "https" ]; then
+        case "$auth" in *:443) auth="${auth%:443}" ;; esac
+    fi
+    printf '%s' "$auth"
+}
+
+# 校验单个 Origin/Referer URL 是否与期望 scheme + authority 严格同源
+check_url_same_origin() {
+    raw_url="$1"
+    exp_scheme="$2"
+    exp_auth="$3"
+    is_origin="$4" # 1=Origin(禁路径), 0=Referer(允许路径)
+
+    case "$raw_url" in
+        http://*|https://*) ;;
+        *) return 1 ;;
+    esac
+
+    u_scheme="$(printf '%s' "${raw_url%%://*}" | tr 'A-Z' 'a-z')"
+    rest="${raw_url#*://}"
+    if [ "$is_origin" = "1" ]; then
+        # Origin 不允许带路径、查询串、片段或 @ 凭据
+        case "$rest" in
+            */*|*\?*|*\#*|*@*|*[[:space:]]*|'') return 1 ;;
+        esac
+        u_auth="$rest"
+    else
+        # Referer 仅提取首个 / ? # 之前的 authority，禁止 @ 凭据欺骗
+        u_auth="${rest%%/*}"
+        u_auth="${u_auth%%\?*}"
+        u_auth="${u_auth%%\#*}"
+        case "$u_auth" in
+            *@*|*[[:space:]]*|'') return 1 ;;
+        esac
+    fi
+
+    [ "$u_scheme" = "$exp_scheme" ] || return 1
+    norm_u="$(normalize_authority "$u_scheme" "$u_auth")"
+    [ "$norm_u" = "$exp_auth" ]
+}
+
+# upload_bundle 强制同源校验（Origin / Referer 缺失或跨站一律 403）
+require_same_origin() {
+    exp_scheme="http"
+    case "${HTTPS:-}" in
+        on|ON|1|true|TRUE) exp_scheme="https" ;;
+    esac
+    if [ "${SERVER_PORT:-}" = "443" ]; then
+        exp_scheme="https"
+    fi
+
+    raw_host="${HTTP_HOST:-}"
+    if [ -z "$raw_host" ] && [ -n "${SERVER_NAME:-}" ]; then
+        raw_host="$SERVER_NAME"
+        if [ -n "${SERVER_PORT:-}" ]; then
+            if [ "$exp_scheme" = "http" ] && [ "$SERVER_PORT" != "80" ]; then
+                raw_host="${raw_host}:${SERVER_PORT}"
+            elif [ "$exp_scheme" = "https" ] && [ "$SERVER_PORT" != "443" ]; then
+                raw_host="${raw_host}:${SERVER_PORT}"
+            fi
+        fi
+    fi
+
+    if [ -z "$raw_host" ]; then
+        audit_log "${ACTION:-unknown}" "-" "0" "deny_no_host"
+        send_json "403 Forbidden" '{"ok":false,"error":"无法识别当前服务主机名，同源校验拒绝"}'
+    fi
+    exp_auth="$(normalize_authority "$exp_scheme" "$raw_host")"
+
+    origin="${HTTP_ORIGIN:-}"
+    referer="${HTTP_REFERER:-}"
+    if [ -z "$origin" ] && [ -z "$referer" ]; then
+        audit_log "${ACTION:-unknown}" "-" "0" "deny_missing_origin"
+        send_json "403 Forbidden" '{"ok":false,"error":"缺少 Origin/Referer 请求头，同源校验拒绝"}'
+    fi
+
+    if [ -n "$origin" ]; then
+        if ! check_url_same_origin "$origin" "$exp_scheme" "$exp_auth" "1"; then
+            audit_log "${ACTION:-unknown}" "-" "0" "deny_cross_origin"
+            send_json "403 Forbidden" '{"ok":false,"error":"跨站 Origin 请求已拒绝（仅允许同源上传）"}'
+        fi
+    fi
+
+    if [ -n "$referer" ]; then
+        if ! check_url_same_origin "$referer" "$exp_scheme" "$exp_auth" "0"; then
+            audit_log "${ACTION:-unknown}" "-" "0" "deny_cross_referer"
+            send_json "403 Forbidden" '{"ok":false,"error":"跨站 Referer 请求已拒绝（仅允许同源上传）"}'
+        fi
+    fi
+}
+
+# 向 OpenWrt rpcd 核验当前会话是否拥有 luci.teslamate 对应方法权限
+require_luci_auth() {
+    req_fn="$1"
+    sid="$(extract_session_id || true)"
+    if [ -z "$sid" ]; then
+        audit_log "${ACTION:-unknown}" "-" "0" "deny_no_session"
+        send_json "403 Forbidden" '{"ok":false,"error":"未登录或会话无效，拒绝访问"}'
+    fi
+    if ! command -v ubus >/dev/null 2>&1; then
+        audit_log "${ACTION:-unknown}" "-" "0" "deny_no_ubus"
+        send_json "500 Internal Server Error" '{"ok":false,"error":"系统缺少 ubus，无法校验认证会话"}'
+    fi
+    payload="{\"ubus_rpc_session\":\"${sid}\",\"scope\":\"ubus\",\"object\":\"luci.teslamate\",\"function\":\"${req_fn}\"}"
+    resp="$(ubus call session access "$payload" 2>/dev/null || true)"
+    if ! printf '%s' "$resp" | grep -Eq '"access"[[:space:]]*:[[:space:]]*true'; then
+        audit_log "${ACTION:-unknown}" "-" "0" "deny_acl_${req_fn}"
+        send_json "403 Forbidden" '{"ok":false,"error":"会话已过期或缺少对应操作权限"}'
+    fi
+}
+
+ACTION="$(qs_param action)"
+FILE_PARAM="$(qs_param file)"
+
+case "$ACTION" in
+    download_bundle)
+        [ "${REQUEST_METHOD:-GET}" = "GET" ] || send_json "405 Method Not Allowed" '{"ok":false,"error":"仅允许 GET 请求"}'
+        require_luci_auth "bundle_list"
+
+        if ! printf '%s' "$FILE_PARAM" | grep -Eq '^teslamate_bundle_[0-9]{8}_[0-9]{6}\.tmbundle\.enc$'; then
+            audit_log "download_bundle" "invalid" "0" "reject_filename"
+            send_json "400 Bad Request" '{"ok":false,"error":"非法迁移包文件名（防路径穿越拦截）"}'
+        fi
+
+        target="${BACKUP_DIR}/bundles/${FILE_PARAM}"
+        if [ -L "$target" ] || [ ! -f "$target" ]; then
+            audit_log "download_bundle" "$FILE_PARAM" "0" "not_found"
+            send_json "404 Not Found" '{"ok":false,"error":"未找到指定迁移包"}'
+        fi
+        fsize="$(wc -c < "$target" | tr -d ' ')"
+        audit_log "download_bundle" "$FILE_PARAM" "$fsize" "ok"
+
+        printf 'Status: 200 OK\r\n'
+        printf 'Content-Type: application/octet-stream\r\n'
+        printf 'Content-Disposition: attachment; filename="%s"\r\n' "$FILE_PARAM"
+        printf 'Content-Length: %s\r\n' "$fsize"
+        printf 'Cache-Control: no-store\r\n'
+        printf 'X-Content-Type-Options: nosniff\r\n'
+        printf '\r\n'
+        cat "$target"
+        ;;
+
+    download_diag)
+        [ "${REQUEST_METHOD:-GET}" = "GET" ] || send_json "405 Method Not Allowed" '{"ok":false,"error":"仅允许 GET 请求"}'
+        require_luci_auth "diag_generate"
+
+        if ! printf '%s' "$FILE_PARAM" | grep -Eq '^teslamate_diag_[0-9]{8}_[0-9]{6}\.tar\.gz$'; then
+            audit_log "download_diag" "invalid" "0" "reject_filename"
+            send_json "400 Bad Request" '{"ok":false,"error":"非法诊断包文件名（防路径穿越拦截）"}'
+        fi
+
+        target="${DIAG_DIR}/${FILE_PARAM}"
+        if [ -L "$target" ] || [ ! -f "$target" ]; then
+            audit_log "download_diag" "$FILE_PARAM" "0" "not_found"
+            send_json "404 Not Found" '{"ok":false,"error":"未找到指定诊断包（可能已过期清理）"}'
+        fi
+        fsize="$(wc -c < "$target" | tr -d ' ')"
+        audit_log "download_diag" "$FILE_PARAM" "$fsize" "ok"
+
+        printf 'Status: 200 OK\r\n'
+        printf 'Content-Type: application/gzip\r\n'
+        printf 'Content-Disposition: attachment; filename="%s"\r\n' "$FILE_PARAM"
+        printf 'Content-Length: %s\r\n' "$fsize"
+        printf 'Cache-Control: no-store\r\n'
+        printf 'X-Content-Type-Options: nosniff\r\n'
+        printf '\r\n'
+        cat "$target"
+        ;;
+
+    upload_bundle)
+        [ "${REQUEST_METHOD:-}" = "POST" ] || send_json "405 Method Not Allowed" '{"ok":false,"error":"仅允许 POST 上传"}'
+        require_same_origin
+        require_luci_auth "bundle_import"
+
+        clen="${CONTENT_LENGTH:-0}"
+        case "$clen" in
+            ''|*[!0-9]*)
+                audit_log "upload_bundle" "-" "0" "reject_bad_length"
+                send_json "400 Bad Request" '{"ok":false,"error":"缺少合法的 Content-Length"}'
+                ;;
+        esac
+        if [ "$clen" -le 16 ]; then
+            audit_log "upload_bundle" "-" "$clen" "reject_too_small"
+            send_json "400 Bad Request" '{"ok":false,"error":"上传文件过小或为空"}'
+        fi
+        if [ "$clen" -gt "$MAX_UPLOAD_BYTES" ]; then
+            audit_log "upload_bundle" "-" "$clen" "reject_too_large"
+            send_json "413 Payload Too Large" '{"ok":false,"error":"上传文件超过 256MB 上限，已拒绝"}'
+        fi
+
+        # 严禁落盘 Web 目录
+        case "$BACKUP_DIR" in
+            /www|/www/*|*/www|*/www/*)
+                send_json "500 Internal Server Error" '{"ok":false,"error":"配置异常：备份目录禁止位于 /www"}'
+                ;;
+        esac
+
+        uploads_dir="${BACKUP_DIR}/uploads"
+        mkdir -p "$uploads_dir"
+        chmod 700 "$BACKUP_DIR" "$uploads_dir"
+
+        # 清洗文件名并防路径穿越
+        safe_name=""
+        if printf '%s' "$FILE_PARAM" | grep -Eq '^[A-Za-z0-9._-]{4,80}\.tmbundle\.enc$'; then
+            case "$FILE_PARAM" in
+                *..*|*/*|*\\*) safe_name="" ;;
+                *) safe_name="$FILE_PARAM" ;;
+            esac
+        fi
+        if [ -z "$safe_name" ]; then
+            safe_name="uploaded_$(date '+%Y%m%d_%H%M%S').tmbundle.enc"
+        fi
+
+        umask 077
+        tmp_path="${uploads_dir}/.tmp_${$}_${safe_name}"
+        final_path="${uploads_dir}/${safe_name}"
+
+        # 按 Content-Length 精确读取定长字节，防超读
+        if ! dd bs=65536 count=$(( (clen + 65535) / 65536 )) 2>/dev/null | head -c "$clen" > "$tmp_path"; then
+            rm -f "$tmp_path"
+            audit_log "upload_bundle" "$safe_name" "$clen" "write_failed"
+            send_json "500 Internal Server Error" '{"ok":false,"error":"写入上传文件失败"}'
+        fi
+        chmod 600 "$tmp_path"
+
+        actual_size="$(wc -c < "$tmp_path" | tr -d ' ')"
+        magic="$(dd if="$tmp_path" bs=1 count=8 2>/dev/null || true)"
+        if [ "$magic" != "Salted__" ]; then
+            rm -f "$tmp_path"
+            audit_log "upload_bundle" "$safe_name" "$actual_size" "reject_bad_magic"
+            send_json "400 Bad Request" '{"ok":false,"error":"坏包拒绝：上传的文件不是有效的 OpenSSL 加密迁移包（缺少 Salted__ 魔数）"}'
+        fi
+
+        mv "$tmp_path" "$final_path"
+        chmod 600 "$final_path"
+
+        sha_val="未知"
+        if command -v sha256sum >/dev/null 2>&1; then
+            sha_val="$(sha256sum "$final_path" | awk '{print $1}')"
+            printf '%s  %s\n' "$sha_val" "$safe_name" > "${final_path}.sha256"
+            chmod 600 "${final_path}.sha256"
+        fi
+
+        audit_log "upload_bundle" "$safe_name" "$actual_size" "ok"
+        send_json "200 OK" "{\"ok\":true,\"file\":\"${safe_name}\",\"size_bytes\":${actual_size},\"sha256\":\"${sha_val}\",\"message\":\"迁移包上传并校验头魔数通过，请点击预检或输入口令确认导入\"}"
+        ;;
+
+    *)
+        audit_log "${ACTION:-empty}" "-" "0" "reject_action"
+        send_json "400 Bad Request" '{"ok":false,"error":"不支持的传输动作"}'
+        ;;
+esac

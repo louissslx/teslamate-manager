@@ -1,0 +1,66 @@
+{
+  "luci-app-teslamate": {
+    "description": "Grant access to TeslaMate LAN maintenance panel",
+    "read": {
+      "ubus": {
+        "luci.teslamate": [
+          "status",
+          "deps_check",
+          "token_status",
+          "zh_status",
+          "check_update",
+          "fakeip_check",
+          "get_logs",
+          "backup_list",
+          "backup_schedule_get",
+          "backup_prune_dryrun",
+          "cn_dashboards_status",
+          "cn_dashboards_check",
+          "task_status",
+          "task_list",
+          "rollback_dryrun",
+          "bundle_list",
+          "bundle_inspect",
+          "port_get",
+          "port_check",
+          "diag_preview",
+          "diag_summary",
+          "docker_disk",
+          "perm_audit",
+          "alert_status",
+          "alert_config_get",
+          "wizard_status",
+          "offsite_status",
+          "offsite_config_get"
+        ]
+      },
+      "uci": [ "teslamate" ]
+    },
+    "write": {
+      "ubus": {
+        "luci.teslamate": [
+          "apply_zh",
+          "run_backup",
+          "backup_schedule_set",
+          "backup_delete",
+          "backup_pin",
+          "grafana_change_password",
+          "cn_dashboards_import",
+          "cn_dashboards_verify",
+          "run_upgrade",
+          "run_rollback",
+          "bundle_export",
+          "bundle_import",
+          "port_change",
+          "diag_generate",
+          "docker_prune_images",
+          "alert_config_set",
+          "alert_test",
+          "wizard_step",
+          "wizard_rollback",
+          "offsite_upload"
+        ]
+      }
+    }
+  }
+}
