@@ -15,9 +15,9 @@ env:
   EXPECTED_PKGARCH: all
   # 注意：GitHub Actions 不支持在 container.image 中直接展开顶层 env，
   # 以下镜像 tag 同时在 jobs.build.strategy.matrix.include 中显式引用，方便统一核实替换。
-  # 【待真跑核实】以下 openwrt/sdk 镜像 tag 尚未在 GitHub Actions 真跑验证，请按 Docker Hub 实际存在的具体小版本 tag 替换。
-  SDK_IMAGE_2410: "openwrt/sdk:armsr-armv8-24.10"
-  SDK_IMAGE_2512: "openwrt/sdk:armsr-armv8-25.12"
+  # openwrt/sdk 镜像 tag 已于 2026-12-20 在 Docker Hub 核实存在并锁定具体小版本。
+  SDK_IMAGE_2410: "openwrt/sdk:armsr-armv8-24.10.6"
+  SDK_IMAGE_2512: "openwrt/sdk:armsr-armv8-25.12.3"
 
 jobs:
   precheck:
@@ -49,22 +49,42 @@ jobs:
       - name: Check locales consistency
         run: sh common/locales/check-locales.sh </dev/null
 
+      - name: Check Makefile $ escaping & manifest parity
+        run: |
+          set -eu
+          MF="istoreos/luci-app-teslamate/Makefile"
+          BAD="$(awk '/^define Package\/luci-app-teslamate\/(install|postinst)/ { inblk=1; next } /^endef/ { inblk=0; next } inblk { line=$0; gsub(/\$\$/, "", line); gsub(/\$\([^)]*\)/, "", line); if (line ~ /\$[A-Za-z_{]/) print NR ": " $0 }' "$MF")"
+          if [ -n "$BAD" ]; then
+            echo "[FAIL] Makefile 疑似存在未转义的单 \$:" >&2
+            printf '%s\n' "$BAD" >&2
+            exit 1
+          fi
+          if grep -Eq '^[[:space:]]*include[[:space:]].*luci\.mk' "$MF"; then
+            echo "[FAIL] Makefile 禁止重新引入 luci.mk" >&2
+            exit 1
+          fi
+          MF_SCRIPTS="$(awk '/^TM_COMMON_ROOT_SCRIPTS[[:space:]]*:=/ { cap=1; sub(/^[^=]*=/, "") } cap { line=$0; cont=(line ~ /\\[[:space:]]*$/); sub(/\\[[:space:]]*$/, "", line); n=split(line, a, /[[:space:]]+/); for (i=1; i<=n; i++) if (a[i] != "") print a[i]; if (!cont) cap=0 }' "$MF")"
+          MAN_SCRIPTS="$(awk -F '\t' '$1=="common" && $3 ~ /^common\/[^\/]+\.sh$/ { sub(/^common\//, "", $3); print $3 }' scripts/package-manifest.tsv)"
+          if [ "$MF_SCRIPTS" != "$MAN_SCRIPTS" ]; then
+            echo "[FAIL] Makefile TM_COMMON_ROOT_SCRIPTS 与 package-manifest.tsv 不一致" >&2
+            exit 1
+          fi
+          echo "[OK] Makefile static checks passed"
+
   build:
     name: Build ${{ matrix.branch }} (.${{ matrix.format }})
     needs: precheck
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - branch: "24.10"
             format: "ipk"
-            # 【待真跑核实】请核实 Docker Hub 上 openwrt/sdk 的 24.10.x 具体小版本 tag 后锁定
-            sdk_image: "openwrt/sdk:armsr-armv8-24.10"
+            sdk_image: "openwrt/sdk:armsr-armv8-24.10.6"
           - branch: "25.12"
             format: "apk"
-            # 【待真跑核实】请核实 Docker Hub 上 openwrt/sdk 的 25.12.x 具体小版本 tag 后锁定
-            sdk_image: "openwrt/sdk:armsr-armv8-25.12"
+            sdk_image: "openwrt/sdk:armsr-armv8-25.12.3"
     container:
       image: ${{ matrix.sdk_image }}
       options: --user root
@@ -83,12 +103,14 @@ jobs:
           [ -d "$SDK_DIR" ] || { echo "[FAIL] 未找到 OpenWrt SDK 工作目录" >&2; exit 1; }
 
           cd "$SDK_DIR"
-          ./scripts/feeds update luci
-          ./scripts/feeds install luci-base rpcd curl ca-bundle openssl-util tar
+          [ ! -d ./scripts ] && ./setup.sh
+          ./scripts/feeds update base luci packages
+          ./scripts/feeds install luci-base rpcd curl ca-bundle openssl-util tar lua liblua lucihttp
 
           rm -rf "package/${PKG_NAME}"
           ln -s "${REPO_DIR}/istoreos/${PKG_NAME}" "package/${PKG_NAME}"
 
+          printf "CONFIG_PACKAGE_%s=y\nCONFIG_PACKAGE_lua=y\nCONFIG_PACKAGE_liblua=y\nCONFIG_PACKAGE_lucihttp=y\n" "$PKG_NAME" >> .config
           # 免签名配置：不生成、不注入 usign 或 apk 私钥
           make defconfig
           if grep -q '^CONFIG_SIGNED_PACKAGES=' .config 2>/dev/null; then
@@ -97,6 +119,9 @@ jobs:
           make defconfig
 
           # 强制传入仓库单一真源目录，避免复制第二份 common/
+          # 先编译 lua 装头文件到 staging，避免 lucihttp 找不到 lua.h（第5次失败根因）
+          make package/feeds/base/lua/compile V=s || make package/lua/compile V=s
+          find staging_dir -name lua.h | grep -q . || { echo "[FAIL] lua.h 未就绪" >&2; exit 1; }
           TM_COMMON_DIR="${REPO_DIR}/common" \
           TM_VERIFY_SCRIPT="${REPO_DIR}/istoreos/verify-install.sh" \
           PKGARCH="${EXPECTED_PKGARCH}" \
