@@ -24,7 +24,7 @@ validate_task_id() {
 validate_task_type() {
     tt="${1:-}"
     case "$tt" in
-        backup|apply_zh|cn_dashboards|upgrade|rollback|bundle_export|bundle_import|port_change|diag_bundle|docker_prune) return 0 ;;
+        backup|apply_zh|cn_dashboards|upgrade|rollback|bundle_export|bundle_import|port_change|diag_bundle|docker_prune|wizard_deploy) return 0 ;;
         *) return 1 ;;
     esac
 }

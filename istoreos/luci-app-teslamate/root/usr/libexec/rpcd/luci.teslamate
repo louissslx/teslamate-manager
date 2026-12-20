@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenWrt / iStoreOS 24.10 RPCD 后端：luci.teslamate（二期第一批）
+# OpenWrt / iStoreOS 24.10 RPCD 后端：luci.teslamate
 # 安全约束：
 # 1. 严格动作白名单（仅允许预定义 ubus 方法）
 # 2. 严格参数白名单与防路径穿越校验

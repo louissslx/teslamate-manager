@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenWrt / iStoreOS 24.10 LuCI 浏览器下载与上传统一审计 CGI（二期第二批）
+# OpenWrt / iStoreOS 24.10 LuCI 浏览器下载与上传统一审计 CGI
 # 统一审计防线：
 # 1. 强认证：通过 OpenWrt ubus session access 校验当前 LuCI 会话与 ACL 权限，未登录或无权限一律 403
 # 2. 动作白名单：仅允许 download_bundle / download_diag / upload_bundle

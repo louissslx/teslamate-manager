@@ -2904,6 +2904,7 @@ return view.extend({
 					}
 				}, t('offsite.page.toggle_btn'))
 			]),
+			E('p', { style: 'font-size:12px;color:#666;margin:6px 0 0;' }, t('offsite.page.untested_notice')),
 			offsiteBodyEl
 		]);
 

@@ -4,13 +4,13 @@
 
 A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, one-click upgrade & rollback (implemented; end-to-end on-device drill not yet done, see drill manual), Fake-IP checks, registry latency checks, Grafana password/localization tools, and sanitized diagnostics.
 
-[CN Network & Proxy Guide](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook](docs/升级与回滚演练手册.md) · [Screenshot Checklist](docs/SCREENSHOT_CHECKLIST.md)
+[CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Screenshot Checklist](docs/SCREENSHOT_CHECKLIST.md)
 
 ---
 
 ## Screenshots
 
-### Interactive CLI Menu (generic NAS / SSH, captured in a clean mock environment)
+### Interactive CLI Menu (generic NAS / SSH, CLI menu mockup)
 
 ![CLI Menu EN](docs/images/cli-menu-en.svg)
 
@@ -37,7 +37,7 @@ Check these three items before installing:
    - Synology / fnOS / UGREEN / generic Linux NAS (no LuCI) → **`teslamate-onekey-cli-<ver>.tar.gz`** (`tm-cli` interactive menu)
 3. **Dependencies**:
    - Hard dependencies (declared in package metadata, lightweight): `luci-base`, `rpcd`, `curl`, `ca-bundle`, `openssl-util`, `tar`
-   - Soft dependencies (checked at runtime via `common/lib.sh --check-deps --json`, never forced): `docker`, `docker-compose`, `python3`, `rclone` (only for offsite backups)
+   - Soft dependencies (optional, never forced): `docker`, `docker-compose`, `python3` (checked at runtime via `common/lib.sh --check-deps --json`); `rclone` (only for offsite backups, checked separately on the Offsite Backup tab / `common/offsite-backup.sh`)
 
 | Component | Target / Reference | Notes |
 |---|---|---|
@@ -50,7 +50,20 @@ Check these three items before installing:
 
 ## Quick Install & Uninstall
 
-> **Status**: v0.1.0 is complete and verified on a real iStoreOS router. Not yet verified with a clean-VM full install (no virtualization runtime on the dev machine); new users should back up first and try the offline mode. GitHub Release packages will ship when the repo goes public.
+> **Status**: v0.1.0 is complete and verified on a real iStoreOS router. Not yet verified with a clean-VM full install (no virtualization runtime on the dev machine); new users should back up first and try the offline mode. **Alert notifications (real Webhook delivery) and Offsite Backups (rclone against real cloud storage)** have their logic implemented and passed static/dry-run checks, but have not yet been tested against live external services — please run Test / Dry-Run first. GitHub Release packages will ship when the repo goes public.
+
+### 0. Prerequisites: Get the Scripts or Packages onto Your Router
+
+SSH into your router and obtain the files via either method:
+
+- **Option A (recommended once Release is published)**: Download `.ipk` / `.apk` + `SHA256SUMS.txt` (and `istoreos/install.sh`) from GitHub Releases into the same directory on your router.
+- **Option B (clone from source)**:
+  ```sh
+  git clone https://github.com/louissslx/teslamate-manager.git
+  cd teslamate-manager
+  ```
+
+> **Tip (fresh iStoreOS / OpenWrt 24.10)**: If hard dependencies such as `openssl-util` or `curl` are not installed yet, run `opkg update` first so local `.ipk` installation can resolve them.
 
 ### 1. iStoreOS / OpenWrt
 
@@ -64,7 +77,7 @@ Check these three items before installing:
 **Offline local package mode (with `SHA256SUMS.txt` verification):**
 
 ```sh
-# iStoreOS 24.10 (.ipk)
+# iStoreOS 24.10 (.ipk) — run `opkg update` first on fresh systems if dependencies are missing
 sh istoreos/install.sh --mode offline \
   --pkg ./luci-app-teslamate_0.1.0-1_all.ipk \
   --sha256sums ./SHA256SUMS.txt
@@ -78,7 +91,7 @@ sh istoreos/install.sh --mode offline \
 **Offline source overlay mode (also used for quick rollback):**
 
 ```sh
-sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-onekey
+sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-manager
 ```
 
 Verify installation and permissions afterwards:
@@ -125,7 +138,7 @@ sha256sum -c SHA256SUMS.txt
 - **Database & MQTT stay internal**: The reference `common/docker-compose.yml` does not publish PostgreSQL or Mosquitto ports to the host.
 - **Back up `ENCRYPTION_KEY` offline**: `backup.sh` runs logical `pg_dump` backups and **does not** include `ENCRYPTION_KEY`. Losing it makes stored Tesla tokens unrecoverable.
 - **Credentials & permissions**: This tool never handles or stores Tesla account passwords. Local secrets (Grafana token, webhook, rclone config) live under `/etc/teslamate-onekey/` (`700` dir, `600` files) and must never be placed under `/www`.
-- **LuCI 403 troubleshooting**: Static files/menu/ACL must be `644`; directories and RPCD/CGI scripts must be `755`. Run `sh istoreos/verify-install.sh` to audit permissions.
+- **LuCI 403 troubleshooting**: Static files/menu/ACL must be `644`; directories and RPCD/CGI scripts must be `755`. Run `sh /usr/share/teslamate-onekey/istoreos/verify-install.sh` to audit permissions.
 - **Read-only proxy diagnostics**: `fakeip-check.sh` only probes DNS/HTTPS inside containers and prints guidance; it never modifies Nikki / OpenClash / PassWall configs.
 
 ---
@@ -133,7 +146,7 @@ sha256sum -c SHA256SUMS.txt
 ## FAQ
 
 ### Q1. Docker image pulls time out in mainland China networks?
-Use the built-in mirror probe (`common/registries.conf` + `common/registry-check.sh`) from the deployment wizard or CLI menu to select a reachable mirror before pulling. See [docs/国内网络与代理避坑.md](docs/国内网络与代理避坑.md).
+Use the built-in mirror probe (`common/registries.conf` + `common/registry-check.sh`) from the deployment wizard (or run `sh /usr/share/teslamate-onekey/common/registry-check.sh` directly) to select a reachable mirror before pulling. See [docs/国内网络与代理避坑.md (Chinese)](docs/国内网络与代理避坑.md).
 
 ### Q2. Fake-IP detected or Tesla API unreachable?
 Transparent proxy tools (Nikki / OpenClash / PassWall) may return Fake-IPs (`198.18.0.0/15`). Run:
@@ -145,19 +158,19 @@ sh /usr/share/teslamate-onekey/common/fakeip-check.sh
 It diagnoses container DNS/HTTPS connectivity and displays whitelist guidance without editing your proxy configuration.
 
 ### Q3. Why does upgrade block PostgreSQL major-version jumps (e.g., 15/16 → 17)?
-PostgreSQL data directories are incompatible across major versions. `common/upgrade.sh` enforces a major-version guard to prevent unbootable or corrupted databases; migrate via `pg_dump` → fresh volume → `pg_restore`. See [docs/升级与回滚演练手册.md](docs/升级与回滚演练手册.md).
+PostgreSQL data directories are incompatible across major versions. `common/upgrade.sh` enforces a major-version guard to prevent unbootable or corrupted databases; migrate via `pg_dump` → fresh volume → `pg_restore`. See [docs/升级与回滚演练手册.md (Chinese)](docs/升级与回滚演练手册.md).
 
 ### Q4. How does the deployment wizard handle existing installations?
-When `common/wizard.sh` detects existing TeslaMate containers or volumes, it locks into **read-only takeover mode** and refuses to overwrite or recreate existing volumes.
+When `common/wizard.sh` detects existing TeslaMate containers or volumes, it enters **protected takeover mode** (adopts the existing deployment without overwriting or recreating existing volumes).
 
 ---
 
 ## Filing Issues with Sanitized Diagnostics
 
-Generate a sanitized diagnostic bundle before opening an issue (`common/lib.sh` automatically redacts tokens, private keys, passwords, and IP addresses):
+Generate a sanitized diagnostic bundle before opening an issue (`common/lib.sh` automatically redacts tokens, private keys, passwords, VINs, emails, precise GPS coordinates, and **public IP addresses**; **RFC1918 LAN IPs such as `192.168.x.x` / `10.x` / `172.16-31.x` and Fake-IPs are intentionally kept** for network troubleshooting):
 
 ```sh
-sh /usr/share/teslamate-onekey/common/diag-bundle.sh
+sh /usr/share/teslamate-onekey/common/diag-bundle.sh --generate
 ```
 
 > **Always inspect manually before uploading**: Review the archive to confirm no license plate, vehicle name, home address, real IP, domain, VIN, Tailscale address, or personal credentials remain.
