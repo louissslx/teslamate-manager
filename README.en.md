@@ -1,8 +1,10 @@
-# TeslaMate Manager (`teslamate-onekey`)
+# TeslaMate Manager
 
-A lightweight LAN maintenance panel and CLI toolkit for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, one-click upgrade with dual rollback, Fake-IP checks, registry latency checks, Grafana password/localization tools, and sanitized diagnostics.
+[中文](README.md) | **English**
 
-[中文 README](README.md) · [CN Network & Proxy Guide](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook](docs/升级与回滚演练手册.md) · [Screenshot Checklist](docs/SCREENSHOT_CHECKLIST.md)
+A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, one-click upgrade with dual rollback, Fake-IP checks, registry latency checks, Grafana password/localization tools, and sanitized diagnostics.
+
+[CN Network & Proxy Guide](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook](docs/升级与回滚演练手册.md) · [Screenshot Checklist](docs/SCREENSHOT_CHECKLIST.md)
 
 ---
 
@@ -16,7 +18,7 @@ A lightweight LAN maintenance panel and CLI toolkit for **iStoreOS / OpenWrt and
 
 ### LuCI Web Panel (iStoreOS / OpenWrt)
 
-> No physical iStoreOS/OpenWrt host is attached in this release-prep environment yet. The 4 LuCI screenshots below are pending real-device capture (see [docs/SCREENSHOT_CHECKLIST.md](docs/SCREENSHOT_CHECKLIST.md) for exact capture instructions):
+> Deployed and verified on a real iStoreOS router. The 4 admin-page screenshots below are pending sanitized capture (see [docs/SCREENSHOT_CHECKLIST.md](docs/SCREENSHOT_CHECKLIST.md)):
 > - `docs/images/luci-overview.png` — Overview (container status, links, token status, disk & registries)
 > - `docs/images/luci-backup.png` — Backup & Restore (scheduled backups, integrity check, offsite rclone)
 > - `docs/images/luci-upgrade.png` — Upgrade & Rollback (update check, PG major-version guard, pre-upgrade snapshot)
@@ -48,7 +50,7 @@ Check these three items before installing:
 
 ## Quick Install & Uninstall
 
-> **Note**: This repo is currently in `v0.1.0` release-preparation stage (not yet publicly released). Commands below match the planned GitHub Release layout.
+> **Status**: v0.1.0 is complete and verified on a real iStoreOS router. Not yet verified with a clean-VM full install (no virtualization runtime on the dev machine); new users should back up first and try the offline mode. GitHub Release packages will ship when the repo goes public.
 
 ### 1. iStoreOS / OpenWrt
 

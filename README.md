@@ -1,8 +1,10 @@
-# TeslaMate Manager（teslamate-onekey）
+# TeslaMate Manager
 
-面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 轻量维护面板与命令行工具集——不重装现有容器、不动数据卷，提供部署向导、备份恢复、升级双回滚、Fake-IP 检测、国内镜像测活、Grafana 改密/汉化与脱敏诊断。
+**中文** | [English](README.en.md)
 
-[English README](README.en.md) · [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [截图清单](docs/SCREENSHOT_CHECKLIST.md)
+面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 管理工具（路由器后台页面 + 命令行菜单）——不重装现有容器、不动数据卷，提供部署向导、备份恢复、升级双回滚、Fake-IP 检测、国内镜像测活、Grafana 改密/汉化与脱敏诊断。
+
+[国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [截图清单](docs/SCREENSHOT_CHECKLIST.md)
 
 ---
 
@@ -16,7 +18,7 @@
 
 ### LuCI 服务页（iStoreOS / OpenWrt）
 
-> 当前无真实 iStoreOS/OpenWrt 宿主机，以下 4 张 LuCI 界面截图待真机验收时补拍（详细截法见 [docs/SCREENSHOT_CHECKLIST.md](docs/SCREENSHOT_CHECKLIST.md)）：
+> 已在 iStoreOS 软路由真机部署验证。以下 4 张后台页面截图待补拍脱敏版（截法见 [docs/SCREENSHOT_CHECKLIST.md](docs/SCREENSHOT_CHECKLIST.md)）：
 > - `docs/images/luci-overview.png` — 概览页（容器状态、入口链接、令牌状态、磁盘与镜像）
 > - `docs/images/luci-backup.png` — 备份与恢复页（定时备份、校验、异地备份配置）
 > - `docs/images/luci-upgrade.png` — 升级与回滚页（版本检查、PG 跨版守卫、升级前快照）
@@ -48,7 +50,7 @@
 
 ## 一键安装与卸载
 
-> **注意**：当前为发布准备阶段（`v0.1.0`），正式 GitHub Release 尚未公开真发。以下命令按 Release 约定格式编写，正式发布后可直接执行；现阶段可用离线模式测试。
+> **状态**：v0.1.0 已完成并在 iStoreOS 软路由真机部署验证。尚未在干净虚拟机全流程真装验证（开发机无虚拟化运行时），新装用户请先备份、按离线模式试装。GitHub Release 包随公开时一并发布。
 
 ### 1. iStoreOS / OpenWrt 安装（推荐）
 
