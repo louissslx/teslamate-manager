@@ -3,7 +3,7 @@
 # 原则：
 # 1. 不重装现有 TeslaMate 容器，不动任何 Docker 数据卷
 # 2. 插件代码与用户数据/配置分离：重装与卸载绝不删除 /etc/config/teslamate、/etc/teslamate-onekey、备份目录与 Docker 卷
-# 3. 在线模式强制下载并校验 SHA256SUMS.txt（对齐 B2 Release，校验不符或格式/架构不符直接拒绝安装）
+# 3. 在线模式强制下载并校验 SHA256SUMS.txt（对齐 CI 构建 Release，校验不符或格式/架构不符直接拒绝安装）
 # 4. 仅在 --generate-env 模式下生成全新部署用 .env（随机密钥 + 600 权限）
 
 set -eu
@@ -122,7 +122,7 @@ make_tmp_dir() {
 }
 
 # ==============================================================================
-# 包管理器检测、依赖检查与 SHA256 校验（对齐 B2 scripts/sha256sums.sh）
+# 包管理器检测、依赖检查与 SHA256 校验（对齐 CI 构建 scripts/sha256sums.sh）
 # ==============================================================================
 PKG_MGR=""
 PKG_FMT=""
@@ -596,7 +596,7 @@ do_install_offline_pkg() {
 }
 
 # ==============================================================================
-# 模式二-B：离线源码目录覆盖安装（保留现有能力作回滚，同步 B1 新增模板）
+# 模式二-B：离线源码目录覆盖安装（保留现有能力作回滚，同步 打包模块 新增模板）
 # ==============================================================================
 do_install_offline_source() {
     # 固定 umask，避免宿主机 umask 077 时新建目录 700 导致 uhttpd 403
@@ -635,7 +635,7 @@ do_install_offline_source() {
     cp "${common_src}/locales/zh.json" "${INSTALL_ROOT}/common/locales/zh.json"
     cp "${common_src}/locales/en.json" "${INSTALL_ROOT}/common/locales/en.json"
     cp "${common_src}/locales/check-locales.sh" "${INSTALL_ROOT}/common/locales/check-locales.sh"
-    # B1 新增入包的只读模板同步落位（644，绝不覆盖用户 compose 目录）
+    # 打包模块 新增入包的只读模板同步落位（644，绝不覆盖用户 compose 目录）
     cp "${common_src}/docker-compose.yml" "${INSTALL_ROOT}/common/docker-compose.yml"
     cp "${common_src}/.env.example" "${INSTALL_ROOT}/common/.env.example"
     # registries.conf 如宿主机已自定义则保留，否则复制默认模板

@@ -1,6 +1,6 @@
 #!/bin/sh
-# TeslaMate OneKey 镜像源两级并发测活与 NTP/时钟体检共用模块（三期 C3）
-# 供 C2 部署向导、common/upgrade.sh、common/cn-dashboards.sh、common/tm-cli.sh 共用。
+# TeslaMate OneKey 镜像源两级并发测活与 NTP/时钟体检共用模块
+# 供 部署向导 部署向导、common/upgrade.sh、common/cn-dashboards.sh、common/tm-cli.sh 共用。
 #
 # 功能：
 # 1. 镜像源测活（默认 --check / --best-url）：

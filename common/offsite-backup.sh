@@ -1,10 +1,10 @@
 #!/bin/sh
-# TeslaMate 异地加密包备份脚本（C4：仅使用 rclone copy 上传加密迁移包）
+# TeslaMate 异地加密包备份脚本（仅使用 rclone copy 上传加密迁移包）
 # 安全硬边界：
 # 1. 绝不使用 rclone sync / --delete / purge / delete，只用 rclone copy 上传本地加密包（.tmbundle.enc）
 # 2. rclone.conf 严格巡检 600/400 权限，配置展示全量脱敏，绝不回显 token / secret / pass / key
 # 3. 远端路径严格校验（防路径穿越 ..、控制字符、空白、选项注入）
-# 4. 失败重试设明确上限（默认 2，硬上限 5），失败后输出明确报错并触发 A4 alert-hook.sh
+# 4. 失败重试设明确上限（默认 2，硬上限 5），失败后输出明确报错并触发 告警引擎 alert-hook.sh
 # 5. 远端保留策略（7日/4周/3月）仅提示建议，绝不自动删除远端文件
 # 6. 依赖 rclone 缺失时明说并给出安装指引，绝不假装成功
 
@@ -311,7 +311,7 @@ write_offsite_status() {
             "$st_now" > "$tmp" 2>/dev/null && chmod 600 "$tmp" 2>/dev/null && mv "$tmp" "$target" 2>/dev/null && chmod 600 "$target" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
     fi
 
-    # 失败时接入 A4 alert-hook.sh（绝不阻塞主流程）
+    # 失败时接入 告警引擎 alert-hook.sh（绝不阻塞主流程）
     if [ "$st_status" != "ok" ] && [ -n "$OFFSITE_ALERT_HOOK" ] && [ -x "$OFFSITE_ALERT_HOOK" ] && [ ! -L "$OFFSITE_ALERT_HOOK" ]; then
         "$OFFSITE_ALERT_HOOK" \
             --event "offsite_backup_failed" \

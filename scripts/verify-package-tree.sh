@@ -1,12 +1,12 @@
 #!/bin/sh
-# 轻量包内容与权限断言脚本（供 B1 staging / B2 CI 解包断言 / B4 CLI tar.gz 共同核对）
+# 轻量包内容与权限断言脚本（供 打包模块 staging / CI 构建 CI 解包断言 / CLI 打包 CLI tar.gz 共同核对）
 # 用法:
 #   sh scripts/verify-package-tree.sh --root <dir> [选项]
 # 选项:
 #   --root <dir>              待校验的 staging 或解包根目录（必填）
 #   --manifest <file>         清单文件路径（默认同目录 package-manifest.tsv）
-#   --scope <all|luci|common> 校验范围（默认 all；B4 可用 common）
-#   --strip-prefix <prefix>   从清单 pkg_path 剥离的前缀（如 B4 用 /usr/share/teslamate-onekey）
+#   --scope <all|luci|common> 校验范围（默认 all；CLI 打包 可用 common）
+#   --strip-prefix <prefix>   从清单 pkg_path 剥离的前缀（如 CLI 打包 用 /usr/share/teslamate-onekey）
 #   --mode-map <file>         可选：外部权限映射表（每行 mode<TAB>rel_path），用于无 POSIX 权限位的宿主模拟
 #   --conffiles <file>        可选：待核对的 conffiles 文件（每行一个路径）
 #   --allow-extra             允许存在清单外非敏感文件（默认严格模式：多余文件报错）

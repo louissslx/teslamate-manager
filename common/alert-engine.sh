@@ -1,14 +1,14 @@
 #!/bin/sh
-# TeslaMate 统一告警聚合与 Webhook 防刷屏引擎（三期 A4）
+# TeslaMate 统一告警聚合与 Webhook 防刷屏引擎
 #
 # 功能：
 # 1. 统一接入六大告警源：
 #    - token_invalid       令牌失效/缺失/即将过期（复用 token-status.sh）
-#    - backup_failed       备份失败或 pg_restore -l 验真失败（消费 A1 backup-status.json）
+#    - backup_failed       备份失败或 pg_restore -l 验真失败（消费 备份模块 backup-status.json）
 #    - disk_low            备份目录/宿主机可用磁盘空间低于阈值
 #    - container_down      核心容器（teslamate/database/grafana/mosquitto）异常退出
 #    - cn_dashboards_update 中文仪表盘包有新版本（消费 cn-dashboards-state.json）
-#    - perm_600_violation  敏感配置 .env/webhook/rclone 权限非 600（消费 A3a verify-install.sh --perm-audit-json）
+#    - perm_600_violation  敏感配置 .env/webhook/rclone 权限非 600（消费 安全模块 verify-install.sh --perm-audit-json）
 # 2. 可选 Webhook 通用 POST，兼容五种格式（按 type 组包）：
 #    - generic  通用 JSON（可选 X-TeslaMate-Signature HMAC-SHA256 签名）
 #    - wecom    企业微信群机器人（msgtype=markdown）
@@ -392,7 +392,7 @@ def collect_snapshot(cfg):
     if os.path.isfile(token_sh):
         snap["token"] = run_cmd_json(["sh", token_sh, "--config", ONEKEY_ENV, "--json"], timeout=8) or {}
 
-    # 2. 备份状态（A1 backup-status.json，降级 BACKUP_DIR/.backup-status.json）
+    # 2. 备份状态（备份模块 backup-status.json，降级 BACKUP_DIR/.backup-status.json）
     bk_file = BACKUP_STATUS
     if not os.path.isfile(bk_file):
         alt = os.path.join(BACKUP_DIR, ".backup-status.json")
@@ -453,7 +453,7 @@ def collect_snapshot(cfg):
             run_cmd_json(["sh", cn_sh, "--check-update", "--state-file", CN_STATE, "--json"], timeout=12)
     snap["cn_dashboards"] = read_json_file(CN_STATE, {})
 
-    # 6. 敏感配置 600 权限巡检（A3a verify-install.sh --perm-audit-json）
+    # 6. 敏感配置 600 权限巡检（安全模块 verify-install.sh --perm-audit-json）
     if VERIFY_SCRIPT and os.path.isfile(VERIFY_SCRIPT):
         cmd = ["sh", VERIFY_SCRIPT, "--perm-audit-json"]
         if COMPOSE_DIR:
@@ -492,7 +492,7 @@ def evaluate_alerts(snap, cfg):
             "key_detail": "expiring_soon",
         })
 
-    # 2. 备份失败（A1 backup-status.json）
+    # 2. 备份失败（备份模块 backup-status.json）
     bk = snap.get("backup") if isinstance(snap.get("backup"), dict) else {}
     if bk.get("status") == "failed" or bk.get("alert_active") is True:
         bk_code = str(bk.get("code") or "BACKUP_FAILED")
@@ -567,7 +567,7 @@ def evaluate_alerts(snap, cfg):
             "key_detail": cn_latest,
         })
 
-    # 6. 敏感配置 600 权限异常（A3a 信号）
+    # 6. 敏感配置 600 权限异常（安全模块 信号）
     pa = snap.get("perm_audit") if isinstance(snap.get("perm_audit"), dict) else {}
     pa_failed = int(pa.get("failed_count") or 0)
     if pa.get("alert_red_dot") is True or pa_failed > 0:

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 免签名 SHA256SUMS.txt 生成与校验脚本（供 B2 CI 与本地自检复用）
+# 免签名 SHA256SUMS.txt 生成与校验脚本（供 CI 构建 CI 与本地自检复用）
 # 用法:
 #   sh scripts/sha256sums.sh generate <dir> <out_file>
 #   sh scripts/sha256sums.sh verify <sums_file> <dir>

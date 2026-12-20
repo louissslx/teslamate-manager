@@ -1,7 +1,7 @@
 {
   "ui": {
     "overview.page.title": "TeslaMate LAN Operations Panel",
-    "overview.page.subtitle": "Phase 1: Container status, LAN links, dashboard zh-pack, update notice, logical backup, Fake-IP check, and log tail",
+    "overview.page.subtitle": "Container status, LAN links, dashboard zh-pack, update notice, logical backup, Fake-IP check, and log tail",
     "overview.security.lan_only": "LAN access only. Never expose ports 4000 or 3000 directly to the public internet.",
     "overview.security.encryption_key": "Important: Database backups do NOT include ENCRYPTION_KEY. Store ENCRYPTION_KEY offline separately.",
     "overview.security.grafana_pw": "Security tip: Change the default Grafana admin password immediately after first login.",

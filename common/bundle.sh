@@ -1,5 +1,5 @@
 #!/bin/sh
-# TeslaMate 加密迁移包导出 / 预检 / 导入脚本（二期第二批）
+# TeslaMate 加密迁移包导出 / 预检 / 导入脚本
 # 安全约束：
 # 1. 口令加密锁定 openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -md sha256
 # 2. 口令仅通过 stdin 读取并经受限 600 临时文件 fd:3 传递给 openssl，绝不进命令行参数、环境变量或日志

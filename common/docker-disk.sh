@@ -1,5 +1,5 @@
 #!/bin/sh
-# Docker 空间占用展示与悬空镜像安全清理脚本（三期 A3b）
+# Docker 空间占用展示与悬空镜像安全清理脚本
 # 安全边界（硬约束）：
 # 1. 仅支持只读查询（--usage）与悬空镜像清理（--prune-dangling）
 # 2. 清理动作严格白名单：仅允许执行 `docker image prune -f`

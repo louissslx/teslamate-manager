@@ -1,5 +1,5 @@
 #!/bin/sh
-# TeslaMate 中文仪表盘包一键导入 / 更新检查 / 升级后核对重导脚本（二期第一批变更项）
+# TeslaMate 中文仪表盘包一键导入 / 更新检查 / 升级后核对重导脚本
 #
 # 上游出处与开源许可声明：
 # - 出处：wjsall 维护的 TeslaMate 中文仪表盘包（含峰谷电价等社区增强图表）
@@ -575,7 +575,7 @@ elif action == "check_update":
     cur = st.get("installed_version") or "未导入"
     latest = up["version"]
     has_update = (cur != latest)
-    # 同步最新检查元数据到 600 状态文件，供 A4 告警引擎只读感知中文包新版
+    # 同步最新检查元数据到 600 状态文件，供 告警引擎 告警引擎只读感知中文包新版
     try:
         st["latest_version"] = latest
         st["has_update"] = has_update

@@ -1,5 +1,5 @@
 #!/bin/sh
-# TeslaMate 标准化告警钩子（衔接 A1 backup.sh 与 A4 alert-engine.sh）
+# TeslaMate 标准化告警钩子（衔接 备份模块 backup.sh 与 告警引擎 alert-engine.sh）
 # 安全约束：
 # 1. 仅负责在备份失败等事件发生时异步/短超时触发 alert-engine.sh --evaluate --notify
 # 2. 发送失败绝不阻塞主流程，始终返回 0

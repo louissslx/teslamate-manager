@@ -84,7 +84,7 @@ usage() {
   --keep-monthly <月数>    GFS 每月保留桶数量（默认 3）
   --keep-days <天数>       兼容旧参数（不再盲删手动/锁定备份，由 7/4/3 策略接管）
   --keep-count <份数>      兼容旧参数（不再盲删手动/锁定备份，由 7/4/3 策略接管）
-  --status-file <文件路径> 标准化备份状态 JSON 输出路径（供面板与 A4 告警读取）
+  --status-file <文件路径> 标准化备份状态 JSON 输出路径（供面板与 告警引擎 告警读取）
   --alert-hook <脚本路径>  备份失败时触发的标准化告警钩子脚本（可选，存在且可执行才调用）
   --include-grafana-db     同时用 sqlite3 .backup 一致性备份 grafana.db（严禁热拷）
   --lock-held              调用方已持有 backup 互斥锁（内部供升级脚本使用）
@@ -135,7 +135,7 @@ write_backup_status() {
             "$st_now" > "$tmp_st" 2>/dev/null && chmod 600 "$tmp_st" 2>/dev/null && mv "$tmp_st" "$target_st" 2>/dev/null && chmod 600 "$target_st" 2>/dev/null || rm -f "$tmp_st" 2>/dev/null || true
     fi
 
-    # 标准化告警钩子（供 A4 接入，不在 A1 发 webhook）
+    # 标准化告警钩子（供 告警引擎 接入，不在 备份模块 发 webhook）
     if [ "$st_status" != "ok" ] && [ -n "$BACKUP_ALERT_HOOK" ] && [ -x "$BACKUP_ALERT_HOOK" ] && [ ! -L "$BACKUP_ALERT_HOOK" ]; then
         "$BACKUP_ALERT_HOOK" \
             --event "backup_failed" \

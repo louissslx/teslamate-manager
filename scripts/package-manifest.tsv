@@ -1,8 +1,8 @@
-# TeslaMate OneKey 包内文件与权限契约（B1/B2/B4 轻量共核清单）
+# TeslaMate OneKey 包内文件与权限契约（打包模块/CI 构建/CLI 打包 轻量共核清单）
 # 格式（制表符分隔）：scope	mode	src_rel	pkg_path	conffile
 #   scope:
-#     luci   = LuCI 插件包专有文件（B1 staging / B2 .ipk & .apk CI 断言）
-#     common = 通用维护脚本与数据模板（B1/B2 LuCI 包与 B4 NAS CLI tar.gz 共用）
+#     luci   = LuCI 插件包专有文件（打包模块 staging / CI 构建 .ipk & .apk CI 断言）
+#     common = 通用维护脚本与数据模板（打包模块/CI 构建 LuCI 包与 CLI 打包 NAS CLI tar.gz 共用）
 #   mode: 目标权限位（755 / 644；600 敏感配置文件绝不入包）
 #   src_rel: 相对仓库根目录的源路径
 #   pkg_path: 包内绝对安装路径

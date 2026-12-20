@@ -1,5 +1,5 @@
 #!/bin/sh
-# TeslaMate 一键升级与自动重刷汉化脚本（二期第一批）
+# TeslaMate 一键升级与自动重刷汉化脚本
 # 流程：前置检查 -> 记录旧镜像快照 -> 升级前强制逻辑备份 -> 拉新镜像重建(仅 teslamate/grafana，不动 postgres) -> 健康验证 -> 自动重刷汉化
 # 安全约束：
 # 1. 必须传入 --confirm-upgrade YES 才执行

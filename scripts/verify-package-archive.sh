@@ -1,5 +1,5 @@
 #!/bin/sh
-# OpenWrt 双格式包（.ipk / .apk）解包内容与权限断言脚本（供 B2 CI 与本地假包测试复用）
+# OpenWrt 双格式包（.ipk / .apk）解包内容与权限断言脚本（供 CI 构建 CI 与本地假包测试复用）
 # 用法:
 #   sh scripts/verify-package-archive.sh --archive <pkg.ipk|pkg.apk> [选项]
 # 选项:
@@ -106,7 +106,7 @@ case "$ARCHIVE" in
                 rm -f "${DATA_DIR}/.PKGINFO"
             fi
             if [ -f "${DATA_DIR}/.SIGN.RSA" ] || [ -f "${DATA_DIR}/.SIGN.ECDSA" ]; then
-                printf '[WARN] 检测到 APK 签名段（B2 口径为免签名）\n' >&2
+                printf '[WARN] 检测到 APK 签名段（CI 构建 口径为免签名）\n' >&2
             fi
             # 清理控制元数据，避免触发 verify-package-tree 严格多余文件检查
             rm -f "${DATA_DIR}/.PKGINFO" "${DATA_DIR}/.post-install" "${DATA_DIR}/.pre-deinstall" "${DATA_DIR}/.conffiles"
@@ -130,7 +130,7 @@ if [ -z "$ARCH_FOUND" ]; then
     printf '[WARN] 未从控制段读取到架构字段（请确保文件名/构建变量为 PKGARCH=%s）\n' "$EXPECTED_ARCH" >&2
 fi
 
-# 复用 B1 契约脚本做全量文件、权限、敏感信息与多余文件断言
+# 复用 打包模块 契约脚本做全量文件、权限、敏感信息与多余文件断言
 set -- sh "${SCRIPT_DIR}/verify-package-tree.sh" --root "$DATA_DIR" --manifest "$MANIFEST" --scope all
 if [ -n "$CONFFILES_ARG" ]; then
     set -- "$@" --conffiles "$CONFFILES_ARG"
@@ -140,7 +140,7 @@ if [ -n "$MODE_MAP" ]; then
 fi
 "$@"
 
-# 显式二次确认 B2 关键入口文件存在（与 verify-package-tree.sh 双保险）
+# 显式二次确认 CI 构建 关键入口文件存在（与 verify-package-tree.sh 双保险）
 for key_path in \
     "www/luci-static/resources/view/teslamate/overview.js" \
     "www/luci-static/resources/view/teslamate/locales/zh.json" \

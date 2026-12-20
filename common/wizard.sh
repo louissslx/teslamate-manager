@@ -1,9 +1,9 @@
 #!/bin/sh
-# TeslaMate OneKey 部署向导状态机（三期 C2）
+# TeslaMate OneKey 部署向导状态机
 # LuCI (rpcd) 与 common/tm-cli.sh 共用同一状态机脚本。
 #
 # 6 步线性状态机（支持断点续跑、每步幂等、状态落盘 600 不含明文密钥）：
-#   1. preflight         环境体检（磁盘/内存/端口/Docker/Fake-IP + C3 NTP 体检 + C3 镜像源测活）
+#   1. preflight         环境体检（磁盘/内存/端口/Docker/Fake-IP + 镜像源模块 NTP 体检 + 镜像源模块 镜像源测活）
 #   2. detect_existing   已有容器/卷检测（命中强制 readonly_takeover 只读接管，禁用覆盖与回滚删除）
 #   3. version_decision  版本决策落盘（验证范围 [TM_VERIFIED_MIN, TM_VERIFIED_MAX] 内拉最新版，
 #                        超范围或查询失败回退钉版 TM_PINNED_VERSION=4.5.0 并明示提示；PG 钉 17）
@@ -109,8 +109,8 @@ Options:
   --pinned-version <VER>    Pinned fallback SemVer (default: 4.5.0)
   --version-url <URL>       Override upstream release API URL
   --latest-version <VER>    Override detected upstream version (for offline/test)
-  --skip-registry-check     Skip C3 registry-check in step 1
-  --skip-ntp-check          Skip C3 NTP check in step 1
+  --skip-registry-check     Skip 镜像源模块 registry-check in step 1
+  --skip-ntp-check          Skip 镜像源模块 NTP check in step 1
   --skip-fakeip-check       Skip fakeip-check in step 1
   --skip-version-fetch      Skip remote release fetch in step 3 (falls back to pinned)
   --health-url <URL>        Override health check URL
@@ -594,7 +594,7 @@ except Exception:
 }
 
 # ==============================================================================
-# Step 1: 环境体检（磁盘/内存/端口/Docker/Fake-IP + C3 NTP + C3 镜像源测活）
+# Step 1: 环境体检（磁盘/内存/端口/Docker/Fake-IP + 镜像源模块 NTP + 镜像源模块 镜像源测活）
 # ==============================================================================
 do_step_1_preflight() {
     disk_avail_mb="null"
@@ -629,14 +629,14 @@ do_step_1_preflight() {
     tm_port_status="$(check_port_in_use "$TESLAMATE_PORT")"
     gf_port_status="$(check_port_in_use "$GRAFANA_PORT")"
 
-    # C3 NTP 体检
+    # 镜像源模块 NTP 体检
     ntp_json='{"ok":true,"status":"skipped","offset_sec":null,"offset_known":false,"message":"已跳过 NTP 体检"}'
     if [ "$SKIP_NTP_CHECK" -eq 0 ] && [ -f "${SCRIPT_DIR}/registry-check.sh" ]; then
         ntp_out="$(sh "${SCRIPT_DIR}/registry-check.sh" --check-ntp --json 2>/dev/null || true)"
         [ -n "$ntp_out" ] && ntp_json="$ntp_out"
     fi
 
-    # C3 镜像源测活
+    # 镜像源模块 镜像源测活
     reg_json='{"ok":true,"best_registry":"","best_url":"","summary":{"total":0,"reachable":0},"results":[]}'
     if [ "$SKIP_REGISTRY_CHECK" -eq 0 ] && [ -f "${SCRIPT_DIR}/registry-check.sh" ]; then
         if [ -n "$REGISTRY_CONFIG" ]; then
@@ -1114,7 +1114,7 @@ print(json.dumps({"deploy":{"pull_ok":True,"up_ok":False,"last_error":m},"step_u
         return 1
     fi
 
-    # 可选：离线中文仪表盘包导入（走 C3 cn-dashboards.sh）
+    # 可选：离线中文仪表盘包导入（走 镜像源模块 cn-dashboards.sh）
     cn_status="skipped"
     if [ -n "$CN_DASH_TARBALL" ] && [ -f "${SCRIPT_DIR}/cn-dashboards.sh" ]; then
         if sh "${SCRIPT_DIR}/cn-dashboards.sh" --import --source-tarball "$CN_DASH_TARBALL" --json >/dev/null 2>&1; then

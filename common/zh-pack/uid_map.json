@@ -3,7 +3,7 @@
     "schema_version": 1,
     "description": "Grafana 仪表盘按 dashboard UID + panel ID 精确汉化映射表。未命中的仪表盘或面板将自动回退到 zh_map.json（英文标题对照）与 locales/zh.json。",
     "how_to_populate": "在已运行的宿主机上执行 apply-zh.sh --export-uid-map，脚本会读取本机 Grafana 真实 UID 与 panel ID，结合 zh_map.json 自动生成精确映射并写回本文件。",
-    "note": "一期不预填未经本机验证的 panel ID，避免不同 TeslaMate 小版本面板编号偏移。"
+    "note": "不预填未经本机验证的 panel ID，避免不同 TeslaMate 小版本面板编号偏移。"
   },
   "dashboards": {}
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 通用 NAS CLI 发布包组包与内容断言脚本（三期 B4）
+# 通用 NAS CLI 发布包组包与内容断言脚本
 # 产出：teslamate-onekey-cli-<ver>.tar.gz（及可选 SHA256SUMS.txt）
 # 契约：
 #   1. 严格从 scripts/package-manifest.tsv（scope=common）白名单取文件，绝不打入内部报告/密钥/LuCI 文件
@@ -328,7 +328,7 @@ fi
 # 组包后立即执行内容与权限断言
 verify_tarball "$TAR_OUT"
 
-# 可选生成 SHA256SUMS.txt（复用 B2 sha256sums.sh）
+# 可选生成 SHA256SUMS.txt（复用 CI 构建 sha256sums.sh）
 if [ -f "$SHA_SCRIPT" ]; then
     sh "$SHA_SCRIPT" --generate --dir "$OUT_DIR" --output "${OUT_DIR}/SHA256SUMS.txt" --pattern "teslamate-onekey-cli-*.tar.gz" >/dev/null 2>&1 || true
 fi

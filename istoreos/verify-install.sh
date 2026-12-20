@@ -1,8 +1,8 @@
 #!/bin/sh
-# 安装后自检与敏感配置 600 权限巡检（防 LuCI 静态文件 403 复发 + A3a 敏感配置 600 巡检）
+# 安装后自检与敏感配置 600 权限巡检（防 LuCI 静态文件 403 复发 + 安全模块 敏感配置 600 巡检）
 # 用法:
 #   sh verify-install.sh                                      全量安装与权限自检（全部通过 exit 0，任一失败 exit 1）
-#   sh verify-install.sh --perm-audit-json [--compose-dir D]  仅巡检 .env/webhook/rclone 等敏感配置 600 权限并输出 JSON（供总览健康检查与 A4 红点复用）
+#   sh verify-install.sh --perm-audit-json [--compose-dir D]  仅巡检 .env/webhook/rclone 等敏感配置 600 权限并输出 JSON（供总览健康检查与 告警引擎 红点复用）
 set -u
 
 MODE="full"
@@ -230,7 +230,7 @@ check "${ROOTFS}/usr/share/teslamate-onekey/istoreos/verify-install.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/zh-pack/apply-zh.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/locales/check-locales.sh" 755
 
-# 数据、双语 JSON 与 B1 新增只读模板（全部 644）
+# 数据、双语 JSON 与 打包模块 新增只读模板（全部 644）
 check "${ROOTFS}/usr/share/teslamate-onekey/common/zh-pack/zh_map.json" 644
 check "${ROOTFS}/usr/share/teslamate-onekey/common/zh-pack/uid_map.json" 644
 check "${ROOTFS}/usr/share/teslamate-onekey/common/locales/zh.json" 644

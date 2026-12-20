@@ -2,7 +2,7 @@
 
 **中文** | [English](README.en.md)
 
-面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 管理工具（路由器后台页面 + 命令行菜单）——不重装现有容器、不动数据卷，提供部署向导、备份恢复、升级双回滚、Fake-IP 检测、国内镜像测活、Grafana 改密/汉化与脱敏诊断。
+面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 管理工具（路由器后台页面 + 命令行菜单）——不重装现有容器、不动数据卷，提供部署向导、备份恢复、升级与回滚（代码已实现，真机端到端演练未做，见演练手册）、Fake-IP 检测、国内镜像测活、Grafana 改密/汉化与脱敏诊断。
 
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [截图清单](docs/SCREENSHOT_CHECKLIST.md)
 
@@ -10,11 +10,11 @@
 
 ## 功能截图
 
-### CLI 交互菜单（通用 NAS / SSH，模拟假环境实截）
+### CLI 交互菜单（通用 NAS / SSH，菜单示意图）
 
-![CLI Menu ZH](docs/images/cli-menu-zh.png)
+![CLI Menu ZH](docs/images/cli-menu-zh.svg)
 
-![CLI Menu EN](docs/images/cli-menu-en.png)
+![CLI Menu EN](docs/images/cli-menu-en.svg)
 
 ### LuCI 服务页（iStoreOS / OpenWrt）
 
@@ -57,7 +57,8 @@
 **在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
 
 ```sh
-sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
+# 在线模式需 GitHub Release 发布后可用（当前尚未发布 Release，照抄会失败）；发布后：
+# sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 
 **离线本地包模式（配合 `SHA256SUMS.txt` 校验）：**

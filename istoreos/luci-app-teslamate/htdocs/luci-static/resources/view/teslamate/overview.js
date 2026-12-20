@@ -450,7 +450,7 @@ function startTaskPolling(taskId, boxEl, onComplete) {
 
 return view.extend({
 	load: function() {
-		// 三期 A3b：首屏仅拉当前 Tab (Tab 1 总览与状态) 必需接口 + 活跃任务列表 + 双语 JSON，其余 Tab 切换时懒加载
+		// 首屏仅拉当前 Tab (Tab 1 总览与状态) 必需接口 + 活跃任务列表 + 双语 JSON，其余 Tab 切换时懒加载
 		return Promise.all([
 			callStatus().catch(function() { return { ok: false }; }),
 			callDepsCheck().catch(function() { return { ok: false, all_ready: true }; }),
@@ -513,7 +513,7 @@ return view.extend({
 		}
 
 		// ================================================================
-		// 顶部统一告警红点 + 可展开告警列表 + Tab 4 Webhook 配置控件（三期 A4）
+		// 顶部统一告警红点 + 可展开告警列表 + Tab 4 Webhook 配置控件
 		// ================================================================
 		var alertPanelExpanded = false;
 		var alertPillTextEl = E('span', {}, t('alert.header.loading'));
@@ -1321,7 +1321,7 @@ return view.extend({
 			backupListTimeEl.innerHTML = '';
 			backupListTimeEl.appendChild(makeTimestampBadge(res.checked_at));
 
-			// 备份/验真失败红标提醒（消费标准化 backup-status.json，供 A4 复用）
+			// 备份/验真失败红标提醒（消费标准化 backup-status.json，供 告警引擎 复用）
 			backupAlertBox.innerHTML = '';
 			var lastSt = res.last_backup_status;
 			if (lastSt && (lastSt.status === 'failed' || lastSt.alert_active === true)) {
@@ -2343,7 +2343,7 @@ return view.extend({
 				cnDashTaskBox
 			]),
 
-			// 告警与 Webhook 推送配置（三期 A4：600 存储、地址/密钥绝不回显、5 种格式、6 小时冷却、恢复通知）
+			// 告警与 Webhook 推送配置
 			E('div', { 'class': 'cbi-section', id: 'tm-alert-webhook-section' }, [
 				E('h3', {}, t('alert.webhook.section_title')),
 				E('p', { style: 'font-size:13px;color:#555;' }, t('alert.webhook.desc')),
@@ -2819,7 +2819,7 @@ return view.extend({
 		}
 		resumeActiveTasks(taskListData);
 
-		// C4 异地加密包备份卡片（rclone copy only，配置脱敏展示）
+		// 异地备份模块 异地加密包备份卡片（rclone copy only，配置脱敏展示）
 		var offsiteExpanded = false;
 		var offsiteStatusEl = E('div', { style: 'font-size:12px;color:#444;margin-bottom:8px;' }, t('offsite.status.idle'));
 		var offsiteResultEl = E('div', { style: 'margin-top:8px;' });

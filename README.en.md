@@ -2,7 +2,7 @@
 
 [中文](README.md) | **English**
 
-A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, one-click upgrade with dual rollback, Fake-IP checks, registry latency checks, Grafana password/localization tools, and sanitized diagnostics.
+A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, one-click upgrade & rollback (implemented; end-to-end on-device drill not yet done, see drill manual), Fake-IP checks, registry latency checks, Grafana password/localization tools, and sanitized diagnostics.
 
 [CN Network & Proxy Guide](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook](docs/升级与回滚演练手册.md) · [Screenshot Checklist](docs/SCREENSHOT_CHECKLIST.md)
 
@@ -12,9 +12,9 @@ A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / Open
 
 ### Interactive CLI Menu (generic NAS / SSH, captured in a clean mock environment)
 
-![CLI Menu EN](docs/images/cli-menu-en.png)
+![CLI Menu EN](docs/images/cli-menu-en.svg)
 
-![CLI Menu ZH](docs/images/cli-menu-zh.png)
+![CLI Menu ZH](docs/images/cli-menu-zh.svg)
 
 ### LuCI Web Panel (iStoreOS / OpenWrt)
 
@@ -57,7 +57,8 @@ Check these three items before installing:
 **Online mode (auto-detects `opkg` / `apk` and strictly verifies `SHA256SUMS.txt`):**
 
 ```sh
-sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
+# Online mode requires a published GitHub Release (none published yet; copying this now will fail). After release:
+# sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 
 **Offline local package mode (with `SHA256SUMS.txt` verification):**

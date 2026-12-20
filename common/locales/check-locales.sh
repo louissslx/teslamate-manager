@@ -1,16 +1,16 @@
 #!/bin/sh
-# locales 键集合一致性、前端引用完整性与回退链校验脚本（三期 A2 双语底座）
+# locales 键集合一致性、前端引用完整性与回退链校验脚本
 # 唯一真源：common/locales/zh.json 与 common/locales/en.json（不做 po->lmo）
 #
-# 键命名规范（供 A1/A3/A4 后续子批统一遵循）：
+# 键命名规范（供 备份模块/安全模块/告警引擎 后续子批统一遵循）：
 # - 顶层命名空间严格为 ui 与 dashboards（dashboards 供 apply-zh.sh 使用）
 # - ui 命名空间内统一采用三段点分：domain.section.key（正则 ^[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+$）
 # - 后续新增文案按域归口：
 #     ui.*      通用界面、语言切换、任务轮询、日志/诊断/设置/指引等公共文案
-#     backup.*  备份、定时、保留策略、星标锁定、验真、升级前快照（A1 专属域）
-#     health.*  容器状态、令牌、Fake-IP、600 权限巡检、Docker 清理、排障摘要（A3 专属域）
-#     alert.*   告警红点、webhook 配置、冷却与恢复通知（A4 专属域）
-#   （存量一期/二期模块前缀如 overview.*/tabs.*/containers.* 等保留兼容，不破坏既有键）
+#     backup.*  备份、定时、保留策略、星标锁定、验真、升级前快照（备份模块 专属域）
+#     health.*  容器状态、令牌、Fake-IP、600 权限巡检、Docker 清理、排障摘要（安全模块 专属域）
+#     alert.*   告警红点、webhook 配置、冷却与恢复通知（告警引擎 专属域）
+#   （存量既有模块前缀如 overview.*/tabs.*/containers.* 等保留兼容，不破坏既有键）
 #
 # 校验项：
 # 1. zh.json 与 en.json 为合法 JSON，顶层命名空间严格为 ui 与 dashboards

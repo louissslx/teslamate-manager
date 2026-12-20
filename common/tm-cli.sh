@@ -1,5 +1,5 @@
 #!/bin/sh
-# TeslaMate OneKey 通用 NAS 运维 CLI 与双语交互菜单（三期 B4）
+# TeslaMate OneKey 通用 NAS 运维 CLI 与双语交互菜单
 # 定位：通用 NAS（群晖/威联通/绿联/极空间/Unraid/通用 Linux Docker）的唯一官方入口（C1 面板不做）
 # 原则：
 #   1. 复用 common/ 既有运维脚本，不重造轮子

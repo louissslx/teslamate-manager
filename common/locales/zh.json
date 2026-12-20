@@ -1,7 +1,7 @@
 {
   "ui": {
     "overview.page.title": "TeslaMate 局域网运维面板",
-    "overview.page.subtitle": "一期：容器状态、局域网入口、汉化重刷、更新提示、逻辑备份、Fake-IP 自检与日志查看",
+    "overview.page.subtitle": "容器状态、局域网入口、汉化重刷、更新提示、逻辑备份、Fake-IP 自检与日志查看",
     "overview.security.lan_only": "仅限局域网访问，严禁将 4000 / 3000 端口直接映射到公网。",
     "overview.security.encryption_key": "重要提醒：数据库备份不包含 ENCRYPTION_KEY，请务必单独离线妥善保管。",
     "overview.security.grafana_pw": "安全提示：首次登录 Grafana 后请立即修改默认管理员密码。",
