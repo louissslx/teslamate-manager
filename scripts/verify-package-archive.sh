@@ -108,12 +108,21 @@ case "$ARCHIVE" in
             if [ -f "${DATA_DIR}/.SIGN.RSA" ] || [ -f "${DATA_DIR}/.SIGN.ECDSA" ]; then
                 printf '[WARN] 检测到 APK 签名段（CI 构建 口径为免签名）\n' >&2
             fi
-            # 清理控制元数据，避免触发 verify-package-tree 严格多余文件检查
-            rm -f "${DATA_DIR}/.PKGINFO" "${DATA_DIR}/.post-install" "${DATA_DIR}/.pre-deinstall" "${DATA_DIR}/.conffiles"
-        elif command -v apk >/dev/null 2>&1; then
+            # 清理 APK 控制元数据（豁免清单），避免触发严格多余文件检查
+            rm -f "${DATA_DIR}/.PKGINFO" "${DATA_DIR}/.conffiles" \
+                "${DATA_DIR}/.pre-install" "${DATA_DIR}/.post-install" \
+                "${DATA_DIR}/.pre-upgrade" "${DATA_DIR}/.post-upgrade" \
+                "${DATA_DIR}/.pre-deinstall" "${DATA_DIR}/.post-deinstall" \
+                "${DATA_DIR}/.trigger" "${DATA_DIR}"/.SIGN.*
+        elif APK_BIN="$(command -v apk || ls /builder/staging_dir/host/bin/apk* 2>/dev/null | head -n 1)" && [ -n "$APK_BIN" ]; then
             # APKv3 真实包路径（仅在 OpenWrt 25.12 SDK / apk 容器中执行）
-            ARCH_FOUND="$(apk info -e --allow-untrusted "$ARCHIVE" >/dev/null 2>&1 && apk --allow-untrusted info -a "$ARCHIVE" 2>/dev/null | awk '/architecture/ { print $NF; exit }' || true)"
-            apk extract --allow-untrusted --destination "$DATA_DIR" "$ARCHIVE" || die "apk extract 解包失败: $ARCHIVE"
+            ARCH_FOUND="$("$APK_BIN" info -e --allow-untrusted "$ARCHIVE" >/dev/null 2>&1 && "$APK_BIN" --allow-untrusted info -a "$ARCHIVE" 2>/dev/null | awk '/architecture/ { print $NF; exit }' || true)"
+            "$APK_BIN" extract --allow-untrusted --destination "$DATA_DIR" "$ARCHIVE" || die "apk extract 解包失败: $ARCHIVE"
+            rm -f "${DATA_DIR}/.PKGINFO" "${DATA_DIR}/.conffiles" \
+                "${DATA_DIR}/.pre-install" "${DATA_DIR}/.post-install" \
+                "${DATA_DIR}/.pre-upgrade" "${DATA_DIR}/.post-upgrade" \
+                "${DATA_DIR}/.pre-deinstall" "${DATA_DIR}/.post-deinstall" \
+                "${DATA_DIR}/.trigger" "${DATA_DIR}"/.SIGN.*
         else
             die "无法解包 .apk 格式（非 tar.gz 且环境无 apk 命令）: $ARCHIVE"
         fi

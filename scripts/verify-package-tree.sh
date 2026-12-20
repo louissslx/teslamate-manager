@@ -152,6 +152,11 @@ trap 'rm -f "$EXPECTED_LIST" "$EXPECTED_CONFFILES" "$FOUND_FILES"' EXIT
 
 while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    # APK/IPK 控制元数据豁免（包管理器生成，非载荷文件）
+    case "$rel" in
+        .PKGINFO|.conffiles|.pre-install|.post-install|.pre-upgrade|.post-upgrade|.pre-deinstall|.post-deinstall|.trigger|.SIGN.*|.apk|CONTROL/*|control|conffiles|postinst|prerm|postrm|preinst|lib/apk/packages/luci-app-teslamate.list|lib/apk/packages/luci-app-teslamate.conffiles|lib/apk/packages/luci-app-teslamate.conffiles_static|lib/apk/packages/luci-app-teslamate.alternatives|lib/apk/packages/luci-app-teslamate.rusers|lib/upgrade/keep.d/luci-app-teslamate)
+            continue ;;
+    esac
     if is_forbidden_path "$rel"; then
         printf '[FAIL] 命中禁止入包文件（敏感/报告/产物）: /%s\n' "$rel" >&2
         FAIL=1

@@ -15,12 +15,37 @@ PKG_LICENSE:=AGPL-3.0-or-later
 
 # 国际化说明：前端双语唯一真源为 common/locales/{zh,en}.json（不做 po->lmo），
 # Makefile 仅保留菜单/包标题英文兜底，不新增 po 目录。
-LUCI_TITLE:=LuCI support for TeslaMate LAN Maintenance
-# 硬依赖：仅声明轻量必需组件；docker / docker-compose / python3 / rclone 等大件不强拉，
-# 由运行时 deps_check（common/lib.sh --check-deps --json）与 postinst 软提示。
-LUCI_DEPENDS:=+luci-base +rpcd +curl +ca-bundle +openssl-util +tar
-# luci.mk 将 LUCI_PKGARCH:=all 映射为 PKGARCH:=all，单包通用于各架构
-LUCI_PKGARCH:=all
+# 注意：不能 include luci.mk——它无条件重定义 Package/$(PKG_NAME)/install
+# （仅 cp -pR htdocs/root），会覆盖下方自定义 install，导致 common/locales
+# 等 34 个载荷文件缺失且脚本权限被源文件 644 带偏（第 7 次构建实证）。
+# 改用 package.mk 手工定义包元数据，install 规则由本文件唯一掌控。
+include $(TOPDIR)/include/package.mk
+
+define Package/luci-app-teslamate
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=LuCI support for TeslaMate LAN Maintenance
+  # 硬依赖：仅声明轻量必需组件；docker / python3 / rclone 等大件不强拉，
+  # 由运行时 deps_check 与 postinst 软提示。
+  DEPENDS:=+luci-base +rpcd +curl +ca-bundle +openssl-util +tar
+  PKGARCH:=all
+endef
+
+define Package/luci-app-teslamate/description
+  TeslaMate LAN maintenance page for iStoreOS/OpenWrt: status, backup,
+  Chinese dashboards, port/password changes and deployment wizard.
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+endef
+
+define Build/Configure
+endef
+
+define Build/Compile
+endef
 
 # 源码定位：默认仓库原地结构（common/ 不复制两份）；SDK 构建时亦可通过变量覆盖
 TM_COMMON_DIR ?= $(if $(wildcard $(CURDIR)/common/lib.sh),$(CURDIR)/common,$(CURDIR)/../../common)
@@ -73,18 +98,19 @@ define Package/luci-app-teslamate/install
 		$(1)/www/cgi-bin \
 		$(1)/www/luci-static/resources/view/teslamate/locales \
 		$(1)/usr/share/teslamate-onekey/istoreos \
+		$(1)/usr/share/teslamate-onekey/common \
 		$(1)/usr/share/teslamate-onekey/common/zh-pack \
 		$(1)/usr/share/teslamate-onekey/common/locales
 
 # 2. LuCI root/ 文件（UCI/Menu/ACL 644；RPCD/CGI 755）
-	$(INSTALL_DATA) ./root/etc/config/teslamate $(1)/etc/config/teslamate
-	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-teslamate.json $(1)/usr/share/luci/menu.d/luci-app-teslamate.json
-	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-teslamate.json $(1)/usr/share/rpcd/acl.d/luci-app-teslamate.json
-	$(INSTALL_BIN) ./root/usr/libexec/rpcd/luci.teslamate $(1)/usr/libexec/rpcd/luci.teslamate
-	$(INSTALL_BIN) ./root/www/cgi-bin/teslamate-transfer $(1)/www/cgi-bin/teslamate-transfer
+	$(INSTALL_DATA) $(CURDIR)/root/etc/config/teslamate $(1)/etc/config/teslamate
+	$(INSTALL_DATA) $(CURDIR)/root/usr/share/luci/menu.d/luci-app-teslamate.json $(1)/usr/share/luci/menu.d/luci-app-teslamate.json
+	$(INSTALL_DATA) $(CURDIR)/root/usr/share/rpcd/acl.d/luci-app-teslamate.json $(1)/usr/share/rpcd/acl.d/luci-app-teslamate.json
+	$(INSTALL_BIN) $(CURDIR)/root/usr/libexec/rpcd/luci.teslamate $(1)/usr/libexec/rpcd/luci.teslamate
+	$(INSTALL_BIN) $(CURDIR)/root/www/cgi-bin/teslamate-transfer $(1)/www/cgi-bin/teslamate-transfer
 
 # 3. LuCI htdocs/ 与前端双语 JSON 静态副本（644，避免前端 fetch locales/*.json 404/403）
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/teslamate/overview.js $(1)/www/luci-static/resources/view/teslamate/overview.js
+	$(INSTALL_DATA) $(CURDIR)/htdocs/luci-static/resources/view/teslamate/overview.js $(1)/www/luci-static/resources/view/teslamate/overview.js
 	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/zh.json" $(1)/www/luci-static/resources/view/teslamate/locales/zh.json
 	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/en.json" $(1)/www/luci-static/resources/view/teslamate/locales/en.json
 
@@ -92,9 +118,7 @@ define Package/luci-app-teslamate/install
 	$(INSTALL_BIN) "$(TM_VERIFY_SCRIPT)" $(1)/usr/share/teslamate-onekey/istoreos/verify-install.sh
 
 # 5. common/ 维护脚本（全部 755）
-	for s in $(TM_COMMON_ROOT_SCRIPTS); do \
-		$(INSTALL_BIN) "$(TM_COMMON_DIR)/$$s" "$(1)/usr/share/teslamate-onekey/common/$$s" || exit 1; \
-	done
+	$(foreach s,$(TM_COMMON_ROOT_SCRIPTS),$(INSTALL_BIN) "$(TM_COMMON_DIR)/$(s)" "$(1)/usr/share/teslamate-onekey/common/$(s)" || exit 1;)
 	$(INSTALL_BIN) "$(TM_COMMON_DIR)/zh-pack/apply-zh.sh" $(1)/usr/share/teslamate-onekey/common/zh-pack/apply-zh.sh
 	$(INSTALL_BIN) "$(TM_COMMON_DIR)/locales/check-locales.sh" $(1)/usr/share/teslamate-onekey/common/locales/check-locales.sh
 
@@ -126,6 +150,4 @@ fi
 exit 0
 endef
 
-include $(TOPDIR)/feeds/luci/luci.mk
-
-# call BuildPackage - OpenWrt buildroot signature
+$(eval $(call BuildPackage,luci-app-teslamate))
