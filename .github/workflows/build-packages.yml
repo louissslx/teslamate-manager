@@ -1,0 +1,181 @@
+name: Build OpenWrt Packages (ipk + apk, unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+# 最小权限：默认只读；仅 release job 在 tag 推送时申请写权限
+permissions:
+  contents: read
+
+env:
+  PKG_NAME: luci-app-teslamate
+  EXPECTED_PKGARCH: all
+  # 注意：GitHub Actions 不支持在 container.image 中直接展开顶层 env，
+  # 以下镜像 tag 同时在 jobs.build.strategy.matrix.include 中显式引用，方便统一核实替换。
+  # 【待真跑核实】以下 openwrt/sdk 镜像 tag 尚未在 GitHub Actions 真跑验证，请按 Docker Hub 实际存在的具体小版本 tag 替换。
+  SDK_IMAGE_2410: "openwrt/sdk:armsr-armv8-24.10"
+  SDK_IMAGE_2512: "openwrt/sdk:armsr-armv8-25.12"
+
+jobs:
+  precheck:
+    name: Static checks & locales
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check shell syntax
+        run: |
+          set -eu
+          for f in \
+            common/*.sh \
+            common/zh-pack/*.sh \
+            common/locales/*.sh \
+            istoreos/*.sh \
+            istoreos/luci-app-teslamate/root/usr/libexec/rpcd/luci.teslamate \
+            istoreos/luci-app-teslamate/root/www/cgi-bin/teslamate-transfer \
+            scripts/*.sh; do
+            [ -f "$f" ] || continue
+            sh -n "$f"
+          done
+          echo "[OK] sh -n passed"
+
+      - name: Check overview.js syntax
+        run: node --check istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js
+
+      - name: Check locales consistency
+        run: sh common/locales/check-locales.sh </dev/null
+
+  build:
+    name: Build ${{ matrix.branch }} (.${{ matrix.format }})
+    needs: precheck
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - branch: "24.10"
+            format: "ipk"
+            # 【待真跑核实】请核实 Docker Hub 上 openwrt/sdk 的 24.10.x 具体小版本 tag 后锁定
+            sdk_image: "openwrt/sdk:armsr-armv8-24.10"
+          - branch: "25.12"
+            format: "apk"
+            # 【待真跑核实】请核实 Docker Hub 上 openwrt/sdk 的 25.12.x 具体小版本 tag 后锁定
+            sdk_image: "openwrt/sdk:armsr-armv8-25.12"
+    container:
+      image: ${{ matrix.sdk_image }}
+      options: --user root
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare SDK & build unsigned PKGARCH=all package
+        env:
+          PKG_FORMAT: ${{ matrix.format }}
+        run: |
+          set -eu
+          REPO_DIR="$(pwd)"
+          SDK_DIR="/builder"
+          [ -d "$SDK_DIR" ] || SDK_DIR="$(ls -d /openwrt/sdk* 2>/dev/null | head -n 1 || true)"
+          [ -d "$SDK_DIR" ] || { echo "[FAIL] 未找到 OpenWrt SDK 工作目录" >&2; exit 1; }
+
+          cd "$SDK_DIR"
+          ./scripts/feeds update luci
+          ./scripts/feeds install luci-base rpcd curl ca-bundle openssl-util tar
+
+          rm -rf "package/${PKG_NAME}"
+          ln -s "${REPO_DIR}/istoreos/${PKG_NAME}" "package/${PKG_NAME}"
+
+          # 免签名配置：不生成、不注入 usign 或 apk 私钥
+          make defconfig
+          if grep -q '^CONFIG_SIGNED_PACKAGES=' .config 2>/dev/null; then
+            sed -i 's/^CONFIG_SIGNED_PACKAGES=.*/# CONFIG_SIGNED_PACKAGES is not set/' .config
+          fi
+          make defconfig
+
+          # 强制传入仓库单一真源目录，避免复制第二份 common/
+          TM_COMMON_DIR="${REPO_DIR}/common" \
+          TM_VERIFY_SCRIPT="${REPO_DIR}/istoreos/verify-install.sh" \
+          PKGARCH="${EXPECTED_PKGARCH}" \
+          make "package/${PKG_NAME}/compile" V=s
+
+          OUT_DIR="${REPO_DIR}/out/${PKG_FORMAT}"
+          mkdir -p "$OUT_DIR"
+          find bin/packages -type f -name "${PKG_NAME}_*.${PKG_FORMAT}" -exec cp {} "$OUT_DIR/" \;
+
+          COUNT="$(find "$OUT_DIR" -maxdepth 1 -type f -name "${PKG_NAME}_*.${PKG_FORMAT}" | wc -l | tr -d '[:space:]')"
+          [ "$COUNT" -ge 1 ] || { echo "[FAIL] 未产出 .${PKG_FORMAT} 包" >&2; exit 1; }
+          ls -la "$OUT_DIR"
+
+      - name: Verify archive contents, permissions, conffiles & PKGARCH=all
+        env:
+          PKG_FORMAT: ${{ matrix.format }}
+        run: |
+          set -eu
+          for pkg in "out/${PKG_FORMAT}/${PKG_NAME}_"*".${PKG_FORMAT}"; do
+            [ -f "$pkg" ] || { echo "[FAIL] 未找到待校验包: $pkg" >&2; exit 1; }
+            sh scripts/verify-package-archive.sh \
+              --archive "$pkg" \
+              --manifest scripts/package-manifest.tsv \
+              --expected-arch "${EXPECTED_PKGARCH}"
+          done
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.format }}
+          path: out/${{ matrix.format }}/*.${{ matrix.format }}
+          if-no-files-found: error
+
+  release:
+    name: Assemble SHA256SUMS & Release (unsigned)
+    needs: [precheck, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download .ipk artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pkg-ipk
+          path: dist
+
+      - name: Download .apk artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pkg-apk
+          path: dist
+
+      - name: Generate and verify SHA256SUMS.txt (unsigned)
+        run: |
+          set -eu
+          sh scripts/sha256sums.sh generate dist dist/SHA256SUMS.txt
+          sh scripts/sha256sums.sh verify dist/SHA256SUMS.txt dist
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload unsigned release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-unsigned
+          path: |
+            dist/*.ipk
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Attach packages and SHA256SUMS.txt to GitHub Release (tag only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.ipk
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          draft: false
+          generate_release_notes: true
