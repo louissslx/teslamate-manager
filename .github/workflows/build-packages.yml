@@ -104,9 +104,9 @@ jobs:
 
           OUT_DIR="${REPO_DIR}/out/${PKG_FORMAT}"
           mkdir -p "$OUT_DIR"
-          find bin/packages -type f -name "${PKG_NAME}_*.${PKG_FORMAT}" -exec cp {} "$OUT_DIR/" \;
+          find bin/packages -type f \( -name "${PKG_NAME}_*.${PKG_FORMAT}" -o -name "${PKG_NAME}-*.${PKG_FORMAT}" \) -exec cp {} "$OUT_DIR/" \;
 
-          COUNT="$(find "$OUT_DIR" -maxdepth 1 -type f -name "${PKG_NAME}_*.${PKG_FORMAT}" | wc -l | tr -d '[:space:]')"
+          COUNT="$(find "$OUT_DIR" -maxdepth 1 -type f \( -name "${PKG_NAME}_*.${PKG_FORMAT}" -o -name "${PKG_NAME}-*.${PKG_FORMAT}" \) | wc -l | tr -d '[:space:]')"
           [ "$COUNT" -ge 1 ] || { echo "[FAIL] 未产出 .${PKG_FORMAT} 包" >&2; exit 1; }
           ls -la "$OUT_DIR"
 
@@ -115,13 +115,16 @@ jobs:
           PKG_FORMAT: ${{ matrix.format }}
         run: |
           set -eu
-          for pkg in "out/${PKG_FORMAT}/${PKG_NAME}_"*".${PKG_FORMAT}"; do
-            [ -f "$pkg" ] || { echo "[FAIL] 未找到待校验包: $pkg" >&2; exit 1; }
+          FOUND=0
+          for pkg in "out/${PKG_FORMAT}/${PKG_NAME}_"*".${PKG_FORMAT}" "out/${PKG_FORMAT}/${PKG_NAME}-"*".${PKG_FORMAT}"; do
+            [ -f "$pkg" ] || continue
+            FOUND=1
             sh scripts/verify-package-archive.sh \
               --archive "$pkg" \
               --manifest scripts/package-manifest.tsv \
               --expected-arch "${EXPECTED_PKGARCH}"
           done
+          [ "$FOUND" -eq 1 ] || { echo "[FAIL] 未找到待校验包: out/${PKG_FORMAT}/${PKG_NAME}[_-]*.${PKG_FORMAT}" >&2; exit 1; }
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
@@ -152,6 +155,11 @@ jobs:
           name: pkg-apk
           path: dist
 
+      - name: Build and verify CLI tarball
+        run: |
+          set -eu
+          sh scripts/build-cli-tarball.sh --out-dir dist
+
       - name: Generate and verify SHA256SUMS.txt (unsigned)
         run: |
           set -eu
@@ -166,6 +174,7 @@ jobs:
           path: |
             dist/*.ipk
             dist/*.apk
+            dist/*.tar.gz
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -176,6 +185,7 @@ jobs:
           files: |
             dist/*.ipk
             dist/*.apk
+            dist/*.tar.gz
             dist/SHA256SUMS.txt
-          draft: false
+          draft: true
           generate_release_notes: true
