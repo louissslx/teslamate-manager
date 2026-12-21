@@ -54,6 +54,7 @@
 **在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
 
 ```sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/louissslx/teslamate-manager/main/istoreos/install.sh
 sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 

@@ -54,6 +54,7 @@ SSH into your router and obtain the files via either method:
 **Online mode (auto-detects `opkg` / `apk` and strictly verifies `SHA256SUMS.txt`):**
 
 ```sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/louissslx/teslamate-manager/main/istoreos/install.sh
 sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 

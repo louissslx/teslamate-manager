@@ -295,7 +295,7 @@ validate_sums_and_select_pkg() {
         if [ -n "$want_filename" ]; then
             die "SHA256SUMS 中未找到目标包条目: $want_filename"
         else
-            die "SHA256SUMS 中未找到匹配 ${TM_PKG_NAME}_*.${expected_fmt} 的包条目"
+            die "SHA256SUMS 中未找到匹配 ${TM_PKG_NAME}[_-]*.${expected_fmt} 的包条目（下划线/连字符均可）"
         fi
     fi
     if [ "$match_count" -gt 1 ]; then

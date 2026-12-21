@@ -2,14 +2,14 @@
 
 > 脱敏要求：所有截图必须使用假数据/干净环境，禁止出现真实路径、账号、车牌、车辆名、地点、局域网 IP、域名、Tailscale 地址或任何密钥令牌。
 
-## 已完成图稿（菜单示意图 / 模拟环境渲染）
+## 已完成图稿（菜单示意图）
+
+当前仓库仅分发矢量 SVG 示意图。
 
 | 文件 | 尺寸/格式 | 状态 | 说明 |
 |---|---|---|---|
 | `docs/images/cli-menu-zh.svg` | 矢量 SVG 示意图 | ✅ 已生成 | `tm-cli.sh` 中文交互菜单示意图（mockup，README 当前引用） |
 | `docs/images/cli-menu-en.svg` | 矢量 SVG 示意图 | ✅ 已生成 | `tm-cli.sh` 英文交互菜单示意图（mockup，README.en 当前引用） |
-| `docs/images/cli-menu-zh.png` | 1600×1028 PNG | ✅ 已生成 | `tm-cli.sh` 中文菜单模拟环境渲染图（非真实宿主机实拍，零真实路径/账号） |
-| `docs/images/cli-menu-en.png` | 1600×1028 PNG | ✅ 已生成 | `tm-cli.sh` 英文菜单模拟环境渲染图（`TM_LANG=en`，非真实宿主机实拍，零真实路径/账号） |
 
 ## 待真机补拍截图（LuCI 四图）
 

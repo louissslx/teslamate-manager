@@ -17,7 +17,7 @@ PKG_LICENSE:=AGPL-3.0-or-later
 # Makefile 仅保留菜单/包标题英文兜底，不新增 po 目录。
 # 注意：不能 include luci.mk——它无条件重定义 Package/$(PKG_NAME)/install
 # （仅 cp -pR htdocs/root），会覆盖下方自定义 install，导致 common/locales
-# 等 34 个载荷文件缺失且脚本权限被源文件 644 带偏（第 7 次构建实证）。
+# 等 34 个载荷文件缺失且脚本权限被源文件 644 带偏（实证）。
 # 改用 package.mk 手工定义包元数据，install 规则由本文件唯一掌控。
 include $(TOPDIR)/include/package.mk
 
