@@ -119,7 +119,7 @@ jobs:
           make defconfig
 
           # 强制传入仓库单一真源目录，避免复制第二份 common/
-          # 先编译 lua 装头文件到 staging，避免 lucihttp 找不到 lua.h（第5次失败根因）
+          # 先编译 lua 装头文件到 staging，避免 lucihttp 找不到 lua.h
           make package/feeds/base/lua/compile V=s || make package/lua/compile V=s
           find staging_dir -name lua.h | grep -q . || { echo "[FAIL] lua.h 未就绪" >&2; exit 1; }
           TM_COMMON_DIR="${REPO_DIR}/common" \
