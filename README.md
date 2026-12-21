@@ -8,6 +8,24 @@
 
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [问题反馈（Issues）](https://github.com/louissslx/teslamate-manager/issues)
 
+![LuCI 总览与状态（真机截图，已脱敏）](docs/images/luci-overview.png)
+
+*LuCI 服务页真机截图（已脱敏）：容器状态、令牌状态与 Fake-IP 自检。*
+
+**装完之后更难管？这个工具补的是运维那一层：**
+
+- **备份防丢**：定时备份 7 日 / 4 周 / 3 月保留，手动备份可锁定防误删，加密迁移包换机导入。
+- **升级防崩**：升级前自动备份、健康检查、双回滚（旧镜像 + 数据库快照）；PostgreSQL 跨主版本直接拦截。
+- **国内环境适配**：镜像源测速、Fake-IP 检测（只给指引不改代理配置）、Grafana 汉化与改密。
+- **中文仪表盘一键导入**：峰谷电价等中文图表来自社区项目 [wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)（AGPL-3.0-or-later），本项目只提供按需导入与管理，**不冒充原创、不再分发上游 JSON**，署名见文末致谢。
+
+| 你装在哪 | 用什么入口 | 下载 |
+|---|---|---|
+| iStoreOS / OpenWrt 软路由 | LuCI 服务页（路由器后台内） | `.ipk`（24.10.x）/ `.apk`（25.12+） |
+| 群晖 / 飞牛 / 绿联 / 通用 NAS、Linux 服务器 | `tm-cli` 命令行交互菜单（SSH） | `teslamate-onekey-cli-*.tar.gz` |
+
+> 无独立网页面板：NAS 端不另开端口开网页，管理走 SSH 菜单，避免多一个可被爆破的入口。仅限局域网使用，勿把 4000/3000 映射到公网。
+
 ---
 
 ## 支持环境与安装三核对
@@ -126,9 +144,29 @@ sha256sum -c SHA256SUMS.txt
 
 ![CLI Menu ZH](docs/images/cli-menu-zh.svg)
 
-### LuCI 服务页（iStoreOS / OpenWrt）
+### LuCI 服务页（iStoreOS / OpenWrt，真机截图已脱敏）
 
-> 已在 iStoreOS 软路由真机部署验证，提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导。
+> 已在 iStoreOS 软路由真机部署验证，提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导。以下均为真机截图，已遮蔽局域网 IP、路径与采集时间。
+
+**部署向导（6 步状态机，已有部署只接管不覆盖数据）**
+
+![部署向导](docs/images/luci-deploy-wizard.png)
+
+**备份与定时（7 日 / 4 周 / 3 月保留，手动备份可锁定）**
+
+![备份与定时](docs/images/luci-backup.png)
+
+**异地加密包备份（rclone copy，未真连云盘实测，使用前先演练）**
+
+![异地备份](docs/images/luci-offsite-backup.png)
+
+**升级与回滚（升级前备份 + 双回滚，真机端到端演练未做）**
+
+![升级与回滚](docs/images/luci-upgrade.png)
+
+**中文仪表盘包一键导入（图表来自 wjsall/teslamate-chinese-dashboards，本项目只做导入管理）**
+
+![中文仪表盘包导入](docs/images/luci-chinese-dashboards.png)
 
 ---
 

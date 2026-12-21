@@ -8,6 +8,24 @@ A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / Open
 
 [CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Feedback & Issues](https://github.com/louissslx/teslamate-manager/issues)
 
+![LuCI Overview & Status (real-device screenshot, sanitized)](docs/images/luci-overview.png)
+
+*Real LuCI panel screenshot (sanitized): container status, token status and Fake-IP self-check. Panel UI is bilingual (Chinese/English).*
+
+**Installing TeslaMate is the easy part — running it is where this tool helps:**
+
+- **Backups that survive mistakes**: scheduled backups with 7-day / 4-week / 3-month retention, lockable manual backups, encrypted migration packages.
+- **Upgrades with a way back**: pre-upgrade backup, health checks, dual rollback (old image + database snapshot); PostgreSQL major-version jumps are blocked.
+- **China-network friendly**: registry mirror probing, Fake-IP detection (guidance only, never rewrites your proxy config), Grafana localization & password tools.
+- **One-click Chinese dashboards**: time-of-use pricing and other Chinese charts come from the community project [wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards) (AGPL-3.0-or-later). This project only provides on-demand import/management — **it does not claim authorship and does not redistribute upstream JSON**; see attribution at the end.
+
+| Where it runs | Entry point | Download |
+|---|---|---|
+| iStoreOS / OpenWrt router | LuCI panel (inside router admin) | `.ipk` (24.10.x) / `.apk` (25.12+) |
+| Synology / fnOS / UGREEN / generic NAS & Linux | `tm-cli` interactive menu (SSH) | `teslamate-onekey-cli-*.tar.gz` |
+
+> No standalone web panel: on NAS the tool deliberately opens no extra web port — management is via the SSH menu, avoiding another brute-forceable entry point. LAN only; never expose ports 4000/3000 to the internet.
+
 ---
 
 ## Supported Environments & Pre-Install Checklist
@@ -126,9 +144,29 @@ sha256sum -c SHA256SUMS.txt
 
 ![CLI Menu EN](docs/images/cli-menu-en.svg)
 
-### LuCI Web Panel (iStoreOS / OpenWrt)
+### LuCI Web Panel (iStoreOS / OpenWrt, real screenshots, sanitized)
 
-> Deployed and verified on a real iStoreOS router, featuring five tabs (Overview & Status, Backup & Schedule, Upgrade & Rollback, Settings & Dashboards, Token & Guide) plus the Deployment Wizard.
+> Deployed and verified on a real iStoreOS router, featuring five tabs (Overview & Status, Backup & Schedule, Upgrade & Rollback, Settings & Dashboards, Token & Guide) plus the Deployment Wizard. Screenshots below are from a real device with LAN IPs, paths and timestamps masked.
+
+**Deployment wizard (6-step state machine; existing deployments are adopted, never overwritten)**
+
+![Deployment wizard](docs/images/luci-deploy-wizard.png)
+
+**Backup & schedule (7-day / 4-week / 3-month retention, lockable manual backups)**
+
+![Backup & schedule](docs/images/luci-backup.png)
+
+**Offsite encrypted backups (rclone copy; not yet tested against a real cloud drive — dry-run first)**
+
+![Offsite backup](docs/images/luci-offsite-backup.png)
+
+**Upgrade & rollback (pre-upgrade backup + dual rollback; end-to-end on-device drill pending)**
+
+![Upgrade & rollback](docs/images/luci-upgrade.png)
+
+**One-click Chinese dashboard import (charts by wjsall/teslamate-chinese-dashboards; this project only handles import/management)**
+
+![Chinese dashboard import](docs/images/luci-chinese-dashboards.png)
 
 ---
 
