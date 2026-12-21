@@ -44,19 +44,19 @@ Check these three items before installing:
 | TeslaMate | `4.5.x` (ref `4.5.0`) | Maintenance & update hints only; does not alter official containers |
 | Grafana | `13.3.x` (bundled in `teslamate/grafana:4.5.0`) | Local HTTP API password change & title localization |
 | PostgreSQL | `17` | **Never upgrade across major versions in place**; use `pg_dump` / `pg_restore` |
-| Package Version | `0.1.0-1` (`AGPL-3.0-or-later`) | Unsigned build; verified via `SHA256SUMS.txt` |
+| Package Version | `0.1.0-r1` (`AGPL-3.0-or-later`) | Unsigned build; verified via `SHA256SUMS.txt` |
 
 ---
 
 ## Quick Install & Uninstall
 
-> **Status**: v0.1.0 is complete and verified on a real iStoreOS router. Not yet verified with a clean-VM full install (no virtualization runtime on the dev machine); new users should back up first and try the offline mode. **Alert notifications (real Webhook delivery) and Offsite Backups (rclone against real cloud storage)** have their logic implemented and passed static/dry-run checks, but have not yet been tested against live external services — please run Test / Dry-Run first. GitHub Release packages will ship when the repo goes public.
+> **Status**: v0.1.0 is complete and verified on a real iStoreOS router. Not yet verified with a clean-VM full install (no virtualization runtime on the dev machine); new users should back up first and try the offline mode. **Alert notifications (real Webhook delivery) and Offsite Backups (rclone against real cloud storage)** have their logic implemented and passed static/dry-run checks, but have not yet been tested against live external services — please run Test / Dry-Run first. GitHub Release v0.1.0 is published (login required to download until the repo goes public).
 
 ### 0. Prerequisites: Get the Scripts or Packages onto Your Router
 
 SSH into your router and obtain the files via either method:
 
-- **Option A (recommended once Release is published)**: Download `.ipk` / `.apk` + `SHA256SUMS.txt` (and `istoreos/install.sh`) from GitHub Releases into the same directory on your router.
+- **Option A (recommended)**: Download `.ipk` / `.apk` + `SHA256SUMS.txt` (and `istoreos/install.sh`) from GitHub Releases into the same directory on your router.
 - **Option B (clone from source)**:
   ```sh
   git clone https://github.com/louissslx/teslamate-manager.git
@@ -70,7 +70,7 @@ SSH into your router and obtain the files via either method:
 **Online mode (auto-detects `opkg` / `apk` and strictly verifies `SHA256SUMS.txt`):**
 
 ```sh
-# Online mode requires a published GitHub Release (none published yet; copying this now will fail). After release:
+# Online mode: available now that Release v0.1.0 is published (login required until the repo goes public):
 # sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 
@@ -79,12 +79,12 @@ SSH into your router and obtain the files via either method:
 ```sh
 # iStoreOS 24.10 (.ipk) — run `opkg update` first on fresh systems if dependencies are missing
 sh istoreos/install.sh --mode offline \
-  --pkg ./luci-app-teslamate_0.1.0-1_all.ipk \
+  --pkg ./luci-app-teslamate_0.1.0-r1_all.ipk \
   --sha256sums ./SHA256SUMS.txt
 
 # OpenWrt 25.12 (.apk)
 sh istoreos/install.sh --mode offline \
-  --pkg ./luci-app-teslamate-0.1.0.apk \
+  --pkg ./luci-app-teslamate-0.1.0-r1.apk \
   --sha256sums ./SHA256SUMS.txt
 ```
 

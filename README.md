@@ -1,4 +1,6 @@
-# TeslaMate Manager
+# TeslaMate Manager · 特斯拉数据管理工具
+
+> 特斯拉行车/充电记录管理：软路由 / NAS 一键部署 · 备份恢复 · 中文仪表盘 · 峰谷电价
 
 **中文** | [English](README.en.md)
 
@@ -44,13 +46,13 @@
 | TeslaMate | `4.5.x`（参考 `4.5.0`） | 仅维护与升级提示，不强改官方容器 |
 | Grafana | `13.3.x`（内置于 `teslamate/grafana:4.5.0`） | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
 | PostgreSQL | `17` | **严禁跨主版本直接升级镜像**，跨版须用 `pg_dump` / `pg_restore` 迁移 |
-| 包版本 | `0.1.0-1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
+| 包版本 | `0.1.0-r1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
 
 ---
 
 ## 一键安装与卸载
 
-> **状态**：v0.1.0 已完成并在 iStoreOS 软路由真机部署验证。尚未在干净虚拟机全流程真装验证（开发机无虚拟化运行时），新装用户请先备份、按离线模式试装。**告警通知（Webhook 真实推送）与异地备份（rclone 连接真实云盘）**已完成逻辑实现并通过静态/演练检查，但尚未连接真实外部通知渠道/云盘实测，使用前建议先点击测试/演练。GitHub Release 包随公开时一并发布。
+> **状态**：v0.1.0 已完成并在 iStoreOS 软路由真机部署验证。尚未在干净虚拟机全流程真装验证（开发机无虚拟化运行时），新装用户请先备份、按离线模式试装。**告警通知（Webhook 真实推送）与异地备份（rclone 连接真实云盘）**已完成逻辑实现并通过静态/演练检查，但尚未连接真实外部通知渠道/云盘实测，使用前建议先点击测试/演练。GitHub Release v0.1.0 已发布（仓库公开前需登录下载）。
 
 ### 0. 准备工作：把安装脚本或安装包放到路由器上
 
@@ -70,7 +72,7 @@
 **在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
 
 ```sh
-# 在线模式需 GitHub Release 发布后可用（当前尚未发布 Release，照抄会失败）；发布后：
+# 在线模式：Release v0.1.0 已发布后可用：
 # sh istoreos/install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 
@@ -79,12 +81,12 @@
 ```sh
 # iStoreOS 24.10 (.ipk) — 若首次安装缺依赖，请先执行 opkg update
 sh istoreos/install.sh --mode offline \
-  --pkg ./luci-app-teslamate_0.1.0-1_all.ipk \
+  --pkg ./luci-app-teslamate_0.1.0-r1_all.ipk \
   --sha256sums ./SHA256SUMS.txt
 
 # OpenWrt 25.12 (.apk)
 sh istoreos/install.sh --mode offline \
-  --pkg ./luci-app-teslamate-0.1.0.apk \
+  --pkg ./luci-app-teslamate-0.1.0-r1.apk \
   --sha256sums ./SHA256SUMS.txt
 ```
 
