@@ -2795,37 +2795,30 @@ return view.extend({
 			} }
 		};
 
-		function resumeActiveTasks(listRes) {
-			var tasks = (listRes && Array.isArray(listRes.tasks)) ? listRes.tasks : [];
-			var running = tasks.filter(function(item) { return item && item.state === 'running' && item.task_id; });
-			if (running.length === 0) return;
-
-			running.forEach(function(item) {
-				var target = taskTargetMap[item.type] || { tab: 'status', box: diagTaskBox };
-				var rowEl = E('div', { 'class': 'alert-message notice', style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;' }, [
-					E('span', {}, t('ui.task.active_banner', { type: textOrUnknown(item.type), id: textOrUnknown(item.task_id), start: textOrUnknown(item.started_at) })),
-					E('button', {
-						type: 'button',
-						'class': 'btn cbi-button',
-						click: function() { switchTab(target.tab, false); }
-					}, t('ui.task.jump_tab'))
-				]);
-				activeTaskBanner.appendChild(rowEl);
-				startTaskPolling(item.task_id, target.box, function(ok, finalRes) {
-					if (rowEl && rowEl.parentNode) rowEl.parentNode.removeChild(rowEl);
-					if (target.onDone) target.onDone(ok, finalRes);
-				});
-			});
-		}
-		resumeActiveTasks(taskListData);
-
-		// 异地备份模块 异地加密包备份卡片（rclone copy only，配置脱敏展示）
+		// 异地备份模块 异地加密包备份卡片（rclone copy only，配置脱敏展示，走 task-runner 异步轮询）
 		var offsiteExpanded = false;
 		var offsiteStatusEl = E('div', { style: 'font-size:12px;color:#444;margin-bottom:8px;' }, t('offsite.status.idle'));
 		var offsiteResultEl = E('div', { style: 'margin-top:8px;' });
 		var offsiteConfigPreEl = E('pre', { style: 'display:none;max-height:200px;overflow:auto;background:#f7f9fc;border:1px solid #d9e2ec;border-radius:4px;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin-top:8px;' });
 		var offsiteRemoteInput = E('input', { type: 'text', 'class': 'cbi-input-text', placeholder: 'remote:teslamate-backups', style: 'min-width:220px;' });
 		var offsiteDryRunCb = E('input', { type: 'checkbox' });
+		function refreshOffsiteStatus() {
+			return callOffsiteStatus().then(function(res) {
+				if (!res) return;
+				if (!res.rclone_available) {
+					offsiteStatusEl.textContent = t('offsite.status.missing_rclone');
+				} else {
+					offsiteStatusEl.textContent = t('offsite.status.summary', {
+						perm: textOrUnknown(res.rclone_conf_perm),
+						bundle: res.latest_bundle_found ? res.latest_bundle : t('offsite.status.no_bundle'),
+						policy: textOrUnknown(res.retention_policy)
+					});
+				}
+				if (res.remote && !offsiteRemoteInput.value) {
+					offsiteRemoteInput.value = res.remote;
+				}
+			}).catch(function() {});
+		}
 		var offsiteBodyEl = E('div', { style: 'display:none;margin-top:10px;' }, [
 			offsiteStatusEl,
 			E('div', { 'class': 'tm-actions' }, [
@@ -2841,10 +2834,16 @@ return view.extend({
 						offsiteResultEl.innerHTML = '';
 						offsiteResultEl.appendChild(E('div', { 'class': 'alert-message notice' }, t('offsite.upload.running')));
 						callOffsiteUpload(offsiteRemoteInput.value.trim(), '', !!offsiteDryRunCb.checked).then(function(res) {
-							offsiteResultEl.innerHTML = '';
-							var ok = res && res.ok;
-							offsiteResultEl.appendChild(E('div', { 'class': ok ? 'alert-message notice' : 'alert-message danger' }, (res && (res.message || res.error)) || (ok ? t('offsite.upload.ok') : t('offsite.upload.failed'))));
-							refreshOffsiteStatus();
+							res = res || {};
+							if (!res.ok || !res.task_id) {
+								offsiteResultEl.innerHTML = '';
+								offsiteResultEl.appendChild(E('div', { 'class': 'alert-message danger' }, (res && (res.error || res.message)) || t('offsite.upload.failed')));
+								refreshOffsiteStatus();
+								return;
+							}
+							startTaskPolling(res.task_id, offsiteResultEl, function() {
+								refreshOffsiteStatus();
+							});
 						}).catch(function(err) {
 							offsiteResultEl.innerHTML = '';
 							offsiteResultEl.appendChild(E('div', { 'class': 'alert-message danger' }, String(err || t('offsite.upload.failed'))));
@@ -2874,23 +2873,6 @@ return view.extend({
 			offsiteConfigPreEl,
 			offsiteResultEl
 		]);
-		function refreshOffsiteStatus() {
-			return callOffsiteStatus().then(function(res) {
-				if (!res) return;
-				if (!res.rclone_available) {
-					offsiteStatusEl.textContent = t('offsite.status.missing_rclone');
-				} else {
-					offsiteStatusEl.textContent = t('offsite.status.summary', {
-						perm: textOrUnknown(res.rclone_conf_perm),
-						bundle: res.latest_bundle_found ? res.latest_bundle : t('offsite.status.no_bundle'),
-						policy: textOrUnknown(res.retention_policy)
-					});
-				}
-				if (res.remote && !offsiteRemoteInput.value) {
-					offsiteRemoteInput.value = res.remote;
-				}
-			}).catch(function() {});
-		}
 		var offsiteSection = E('div', { 'class': 'cbi-section', style: 'margin:10px 0;padding:10px 12px;border:1px solid #d9e2ec;border-radius:6px;background:#fafcff;' }, [
 			E('div', { style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;' }, [
 				E('strong', {}, t('offsite.page.title')),
@@ -2907,6 +2889,43 @@ return view.extend({
 			E('p', { style: 'font-size:12px;color:#666;margin:6px 0 0;' }, t('offsite.page.untested_notice')),
 			offsiteBodyEl
 		]);
+
+		taskTargetMap.offsite_upload = {
+			tab: 'status',
+			box: offsiteResultEl,
+			onResume: function() {
+				offsiteExpanded = true;
+				offsiteBodyEl.style.display = 'block';
+			},
+			onDone: function() {
+				refreshOffsiteStatus();
+			}
+		};
+
+		function resumeActiveTasks(listRes) {
+			var tasks = (listRes && Array.isArray(listRes.tasks)) ? listRes.tasks : [];
+			var running = tasks.filter(function(item) { return item && item.state === 'running' && item.task_id; });
+			if (running.length === 0) return;
+
+			running.forEach(function(item) {
+				var target = taskTargetMap[item.type] || { tab: 'status', box: diagTaskBox };
+				if (target.onResume) target.onResume();
+				var rowEl = E('div', { 'class': 'alert-message notice', style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;' }, [
+					E('span', {}, t('ui.task.active_banner', { type: textOrUnknown(item.type), id: textOrUnknown(item.task_id), start: textOrUnknown(item.started_at) })),
+					E('button', {
+						type: 'button',
+						'class': 'btn cbi-button',
+						click: function() { switchTab(target.tab, false); }
+					}, t('ui.task.jump_tab'))
+				]);
+				activeTaskBanner.appendChild(rowEl);
+				startTaskPolling(item.task_id, target.box, function(ok, finalRes) {
+					if (rowEl && rowEl.parentNode) rowEl.parentNode.removeChild(rowEl);
+					if (target.onDone) target.onDone(ok, finalRes);
+				});
+			});
+		}
+		resumeActiveTasks(taskListData);
 
 		var langSelectEl = E('select', {
 			'class': 'cbi-input-select',

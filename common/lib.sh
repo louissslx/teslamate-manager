@@ -36,7 +36,8 @@ tm_sanitize_stream() {
         -e 's/glsa_[A-Za-z0-9_-]{12,}/[REDACTED_GRAFANA_TOKEN]/g' \
         -e 's/qts-[A-Za-z0-9._-]{16,}/[REDACTED_TESLA_TOKEN]/g' \
         -e 's/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/[REDACTED_JWT]/g' \
-        -e 's/\b(5YJ|7SA|LRW|XP7|SFZ)[A-HJ-NPR-Z0-9]{14}\b/[REDACTED_VIN]/g' \
+        -e 's/(^|[^A-Za-z0-9_])(5YJ|7SA|LRW|XP7|SFZ)[A-HJ-NPR-Z0-9]{14}([^A-Za-z0-9_]|$)/\1[REDACTED_VIN]\3/g' \
+        -e 's/(^|[^A-Za-z0-9_])(5YJ|7SA|LRW|XP7|SFZ)[A-HJ-NPR-Z0-9]{14}([^A-Za-z0-9_]|$)/\1[REDACTED_VIN]\3/g' \
         -e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[REDACTED_EMAIL]/g' \
         -e 's/((latitude|longitude|lat|lng)["'"'"'=:[:space:]]+)-?[0-9]{1,3}\.[0-9]{3,}/\1[REDACTED_COORD]/gi' \
     | awk '

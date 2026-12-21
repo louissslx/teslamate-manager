@@ -820,7 +820,7 @@ EOF
                 fi
                 [ -n "$req_file" ] && set -- "$@" --file "$req_file"
                 [ "$req_dry" -eq 1 ] && set -- "$@" --dry-run
-                "$@" || true
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start offsite_upload -- "$@" || true
                 ;;
             *)
                 printf '{"ok":false,"error":"不支持的 RPC 方法"}\n'

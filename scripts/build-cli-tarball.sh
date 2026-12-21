@@ -46,7 +46,7 @@ done
 if [ -z "$VERSION" ] && [ -f "$MAKEFILE_PATH" ]; then
     VERSION="$(awk -F ':=' '/^PKG_VERSION:=/{gsub(/[[:space:]]|\r/, "", $2); print $2; exit}' "$MAKEFILE_PATH" 2>/dev/null || true)"
 fi
-[ -n "$VERSION" ] || VERSION="0.1.0"
+[ -n "$VERSION" ] || VERSION="0.1.1"
 
 case "$VERSION" in
     *[!/A-Za-z0-9._-]*|*..*|*/*)
@@ -328,9 +328,9 @@ fi
 # 组包后立即执行内容与权限断言
 verify_tarball "$TAR_OUT"
 
-# 可选生成 SHA256SUMS.txt（复用 CI 构建 sha256sums.sh）
+# 生成 SHA256SUMS.txt（复用 scripts/sha256sums.sh 位置子命令接口）
 if [ -f "$SHA_SCRIPT" ]; then
-    sh "$SHA_SCRIPT" --generate --dir "$OUT_DIR" --output "${OUT_DIR}/SHA256SUMS.txt" --pattern "teslamate-onekey-cli-*.tar.gz" >/dev/null 2>&1 || true
+    sh "$SHA_SCRIPT" generate "$OUT_DIR" "${OUT_DIR}/SHA256SUMS.txt"
 fi
 
 exit 0

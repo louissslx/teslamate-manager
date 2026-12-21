@@ -310,15 +310,20 @@ case "$ACTION" in
         tmp_path="${uploads_dir}/.tmp_${$}_${safe_name}"
         final_path="${uploads_dir}/${safe_name}"
 
-        # 按 Content-Length 精确读取定长字节，防超读
-        if ! dd bs=65536 count=$(( (clen + 65535) / 65536 )) 2>/dev/null | head -c "$clen" > "$tmp_path"; then
+        # 按 Content-Length 精确读取定长字节（避免 dd bs/count 在管道/socket 短读时提前截断）
+        if ! head -c "$clen" > "$tmp_path"; then
             rm -f "$tmp_path"
             audit_log "upload_bundle" "$safe_name" "$clen" "write_failed"
             send_json "500 Internal Server Error" '{"ok":false,"error":"写入上传文件失败"}'
         fi
         chmod 600 "$tmp_path"
 
-        actual_size="$(wc -c < "$tmp_path" | tr -d ' ')"
+        actual_size="$(wc -c < "$tmp_path" | tr -d '[:space:]')"
+        if [ -z "$actual_size" ] || [ "$actual_size" -ne "$clen" ]; then
+            rm -f "$tmp_path"
+            audit_log "upload_bundle" "$safe_name" "${actual_size:-0}" "reject_length_mismatch"
+            send_json "400 Bad Request" "{\"ok\":false,\"error\":\"上传不完整或长度不匹配（声明 ${clen} 字节，实际接收 ${actual_size:-0} 字节），已拒绝并清理临时文件\"}"
+        fi
         magic="$(dd if="$tmp_path" bs=1 count=8 2>/dev/null || true)"
         if [ "$magic" != "Salted__" ]; then
             rm -f "$tmp_path"

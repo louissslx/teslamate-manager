@@ -14,7 +14,7 @@ REPO_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." 2>/dev/null && pwd || printf '%s' 
 # ==============================================================================
 # 可配置变量（支持通过环境变量或 CLI 参数覆盖）
 # ==============================================================================
-# 【待真发验证】默认 GitHub Release 仓库与路径按 GitHub 惯例拼接，待首次真发 Release 后核验
+# 默认 GitHub Release 仓库与路径（支持通过环境变量或 CLI 参数覆盖）
 TM_REPO="${TM_REPO:-louissslx/teslamate-manager}"
 TM_RELEASE_TAG="${TM_RELEASE_TAG:-latest}"
 TM_RELEASE_BASE_URL="${TM_RELEASE_BASE_URL:-}"
@@ -87,7 +87,7 @@ usage() {
   （不传 --mode 时：若当前脚本旁存在源码目录则默认 offline 源码覆盖安装，否则自动走 online）
 
 在线模式选项（亦可用环境变量 TM_REPO / TM_RELEASE_TAG / TM_RELEASE_BASE_URL 覆盖）:
-  --repo <owner/repo>        指定 GitHub 仓库（默认 louissslx/teslamate-manager，待真发验证）
+  --repo <owner/repo>        指定 GitHub 仓库（默认 louissslx/teslamate-manager）
   --tag <latest|vX.Y.Z>      指定 Release 标签（默认 latest）
   --release-url <url>        直接指定 Release 基础 URL（支持 https:// / http:// / file://）
   --pkg-filename <name>      指定包文件名（默认从 SHA256SUMS.txt 按格式自动匹配）
@@ -429,7 +429,9 @@ verify_package_file() {
         [ -f "$ctrl_file" ] || die ".ipk 缺少 control 元数据（拒绝安装）: $pkg_base"
         actual_arch="$(sed -n 's/^Architecture:[[:space:]]*//p' "$ctrl_file" | head -n 1 | tr -d '\r[:space:]')"
     else
-        # .apk（兼容 tar.gz / APKv2 归档；真机 25.12 APKv3 若非 tar.gz 则回退 apk info）
+        # .apk（优先兼容 tar.gz / APKv2 归档；OpenWrt 25.12 APKv3 优先使用 apk adbdump 解析 arch，
+        # 无法解析时尝试 apk add --simulate --allow-untrusted 预检并降级告警，依赖 SHA256SUMS 与 apk add 自身校验）
+        apk_arch_degraded=0
         if tar -tzf "$pkg_path" > "$members_file" 2>/dev/null; then
             check_archive_members_safe "$members_file"
             tar -xzf "$pkg_path" -C "$inspect_dir"
@@ -439,20 +441,50 @@ verify_package_file() {
                 actual_arch="$(sed -n 's/^Architecture:[[:space:]]*//p' "${inspect_dir}/control" | head -n 1 | tr -d '\r[:space:]')"
             fi
         elif command -v apk >/dev/null 2>&1; then
-            actual_arch="$(apk info --allow-untrusted -a "$pkg_path" 2>/dev/null | sed -n 's/^arch[[:space:]]*=[[:space:]]*//p' | head -n 1 | tr -d '\r[:space:]' || true)"
+            actual_arch="$(apk adbdump "$pkg_path" 2>/dev/null | sed -n 's/^[[:space:]]*arch[[:space:]]*:[[:space:]]*//p' | head -n 1 | tr -d '\r"'"'"'[:space:]' || true)"
+            if [ -z "$actual_arch" ]; then
+                actual_arch="$(apk info --allow-untrusted -a "$pkg_path" 2>/dev/null | sed -n 's/^[[:space:]]*arch[[:space:]]*[=:][[:space:]]*//p' | head -n 1 | tr -d '\r"'"'"'[:space:]' || true)"
+            fi
+            if [ -z "$actual_arch" ]; then
+                apk_arch_degraded=1
+                if apk add --simulate --allow-untrusted "$pkg_path" >/dev/null 2>&1; then
+                    log_warn "无法从 .apk 元数据直接解析架构字段，已通过 apk add --simulate --allow-untrusted 预检；将继续依赖 SHA256SUMS 与 apk add 自身校验: ${pkg_base}"
+                else
+                    log_warn "无法从 .apk 元数据解析架构字段，且 apk --simulate 预检未通过（可能因离线/缺少索引）；将降级依赖 SHA256SUMS 与后续 apk add 自身校验: ${pkg_base}"
+                fi
+            fi
         else
-            die "无效的 .apk 包格式（拒绝安装）: $pkg_base"
+            die "无效的 .apk 包格式（非 tar.gz 且当前环境无 apk 命令，拒绝安装）: $pkg_base"
         fi
     fi
 
-    if [ -z "$actual_arch" ]; then
-        die "无法从包元数据读取架构字段（拒绝安装）: $pkg_base"
+    if [ "$expected_fmt" = "ipk" ]; then
+        if [ -z "$actual_arch" ]; then
+            die "无法从包元数据读取架构字段（拒绝安装）: $pkg_base"
+        fi
+        if [ "$actual_arch" != "$TM_EXPECTED_ARCH" ]; then
+            die "包架构不匹配（拒绝安装）：期望 ${TM_EXPECTED_ARCH}，实际 ${actual_arch} (${pkg_base})"
+        fi
+        log_ok "包格式与架构核对通过: ${pkg_base}（.${expected_fmt} / arch=${actual_arch}）"
+    else
+        if [ -n "$actual_arch" ]; then
+            arch_matched=0
+            if [ "$actual_arch" = "$TM_EXPECTED_ARCH" ]; then
+                arch_matched=1
+            elif [ "$TM_EXPECTED_ARCH" = "all" ] && [ "$actual_arch" = "noarch" ]; then
+                arch_matched=1
+            fi
+            if [ "$arch_matched" -ne 1 ]; then
+                die "包架构不匹配（拒绝安装）：期望 ${TM_EXPECTED_ARCH}，实际 ${actual_arch} (${pkg_base})"
+            fi
+            log_ok "包格式与架构核对通过: ${pkg_base}（.${expected_fmt} / arch=${actual_arch}）"
+        else
+            if [ "${apk_arch_degraded:-0}" -ne 1 ]; then
+                log_warn "未从 .apk 归档元数据读取到架构字段，降级依赖 SHA256SUMS 与后续 apk add 自身校验: ${pkg_base}"
+            fi
+            log_ok "包格式预检通过（架构字段降级交由 apk add 校验）: ${pkg_base}（.${expected_fmt}）"
+        fi
     fi
-    if [ "$actual_arch" != "$TM_EXPECTED_ARCH" ]; then
-        die "包架构不匹配（拒绝安装）：期望 ${TM_EXPECTED_ARCH}，实际 ${actual_arch} (${pkg_base})"
-    fi
-
-    log_ok "包格式与架构核对通过: ${pkg_base}（.${expected_fmt} / arch=${actual_arch}）"
 }
 
 # ==============================================================================

@@ -9,7 +9,7 @@
 
 set -eu
 
-TM_CLI_VERSION="0.1.0"
+TM_CLI_VERSION="0.1.1"
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 DEFAULT_INSTALL_DIR="$(CDPATH= cd -- "${SCRIPT_DIR}/.." 2>/dev/null && pwd || printf '%s' "$SCRIPT_DIR")"
