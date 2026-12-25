@@ -21,7 +21,7 @@ labels: bug
 
 - 设备 / Device: （软路由型号 / NAS / 服务器）
 - 系统 / System: （iStoreOS / OpenWrt 版本，或 NAS 系统）
-- TeslaMate Manager 版本 / Version: （如 v0.1.1，.ipk / .apk / CLI）
+- TeslaMate Manager 版本 / Version: （如 v0.1.2，.ipk / .apk / CLI）
 - TeslaMate 版本 / TeslaMate version:
 
 ## 诊断包 / Diagnostics

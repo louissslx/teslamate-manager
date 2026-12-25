@@ -1,6 +1,6 @@
 # TeslaMate Manager · 特斯拉数据管理工具
 
-> 特斯拉行车/充电记录管理：软路由 / NAS 一键部署 · 备份恢复 · 中文仪表盘 · 峰谷电价
+> 特斯拉行车/充电记录管理：软路由 / NAS 一键部署 · 备份恢复 · 仪表盘包管理 · 中文汉化 · 峰谷电价
 
 **中文** | [English](README.en.md)
 
@@ -184,7 +184,7 @@ sh /usr/share/teslamate-onekey/common/diag-bundle.sh --generate
 - **开源协议**：本项目遵循 **`AGPL-3.0-or-later`**（详见 [LICENSE](LICENSE)）。上游 [TeslaMate](https://github.com/teslamate-org/teslamate) 自 `v3.0.0` 起同样使用 `AGPL-3.0-or-later`。
 - **非官方与持续维护说明**：本项目为个人开源工具，与 Tesla, Inc. 及 TeslaMate 官方团队无任何隶属、背书或合作关系；项目持续积极更新与迭代，使用前请务必做好备份并自行评估风险。
 - **仪表盘包致谢**：
-  - 本项目中文仪表盘包导入功能（`common/cn-dashboards.sh`）默认按需在本机导入 **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)**（含峰谷电价等社区增强图表，许可证：`AGPL-3.0-or-later`）；也可填其他 `owner/repo` 导入结构相同的仪表盘包，页面标题/出处/文件夹署名会随仓库变化，非默认包许可证以原仓库为准。预设还包括英文增强包 [jheredianet/Teslamate-CustomGrafanaDashboards](https://github.com/jheredianet/Teslamate-CustomGrafanaDashboards)（MIT）与官方原版 teslamate-org/teslamate；多包共存互不覆盖，CLI 用法 `tm-cli dashboards [status|check|preview|import|verify|uninstall] --repo owner/repo`。工具更新后页面地址带构建号，直接打开即新版不用强制刷新。
+  - 本项目仪表盘包导入功能（`common/cn-dashboards.sh`）默认按需在本机导入 **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)**（含峰谷电价等社区增强图表，许可证：`AGPL-3.0-or-later`）；也可填其他 `owner/repo` 导入结构相同的仪表盘包，页面标题/出处/文件夹署名会随仓库变化，非默认包许可证以原仓库为准。预设还包括英文增强包 [jheredianet/Teslamate-CustomGrafanaDashboards](https://github.com/jheredianet/Teslamate-CustomGrafanaDashboards)（MIT）与官方原版 teslamate-org/teslamate；多包共存互不覆盖，CLI 用法 `tm-cli dashboards [status|check|preview|import|verify|uninstall] --repo owner/repo`。工具更新后页面地址带构建号，直接打开即新版不用强制刷新。
   - 本仓库**仅分发自研脚本、LuCI 代码与独立标题中英文对照表（`common/zh-pack/zh_map.json`）**，**不包含也不再分发任何修改后的上游仪表盘 JSON 文件**。
 
 ---

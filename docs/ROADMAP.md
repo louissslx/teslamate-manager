@@ -8,7 +8,7 @@
 - 分步部署引导，下载源自动切换 / Step-by-step deploy guide with download-source fallback
 - 工具自更新（只查官方正式版、手动确认、校验码对不上不装）+ 升级分步进度与慢网提示 / Tool self-update (official releases only, manual confirm, checksum verified) + step-by-step upgrade progress
 - 定时备份、旧备份清理、异地备份（逻辑与演练已就绪，真连云盘未实测）/ Scheduled backups, cleanup, off-site backups (logic & dry-run ready; real cloud storage not yet live-tested)
-- 中文图表一键导入 / One-click Chinese dashboards import
+- 仪表盘包导入与多包管理 / Dashboard pack import & multi-pack management
 - 加密迁移文件导出导入 / Encrypted migration export and import
 - 改端口、改密码、告警通知（逻辑与演练已就绪，真实 Webhook 推送未实测）、诊断文件 / Ports, password, alerts (logic & dry-run ready; real Webhook delivery not yet live-tested), diagnostics
 

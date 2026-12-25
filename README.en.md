@@ -1,6 +1,6 @@
 # TeslaMate Manager
 
-> TeslaMate management for routers & NAS: one-click deploy · backup & restore · Chinese dashboards · time-of-use charts
+> TeslaMate management for routers & NAS: one-click deploy · backup & restore · dashboard pack management · Chinese localization · time-of-use charts
 
 [中文](README.md) | **English**
 
