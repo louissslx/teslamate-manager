@@ -19,6 +19,8 @@
 
 ![TeslaMate Manager LuCI 总览界面](docs/images/luci-overview.png)
 
+![功能轮播：总览、升级、仪表盘包、汉化](docs/images/demo.gif)
+
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [问题反馈（Issues）](https://github.com/louissslx/teslamate-manager/issues)
 
 ---
@@ -83,7 +85,7 @@ sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
 
 先把文件放到路由器本地，任选一种：
 
-- **方式 A（离线本地包）**：从 GitHub Releases 下载对应格式的 `.ipk` / `.apk` 与 `SHA256SUMS.txt`，再从仓库 `istoreos/` 目录单独下载 `install.sh`（Release 附件里暂时没有它），三件套上传到路由器同一目录。
+- **方式 A（离线本地包）**：从 GitHub Releases 下载对应格式的 `.ipk` / `.apk`、`SHA256SUMS.txt` 与 `install.sh`，三件套上传到路由器同一目录。
 - **方式 B（拉取仓库源码）**：
   ```sh
   git clone https://github.com/louissslx/teslamate-manager.git
