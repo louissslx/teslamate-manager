@@ -8,7 +8,7 @@
 #   3. version_decision  版本决策落盘（验证范围 [TM_VERIFIED_MIN, TM_VERIFIED_MAX] 内拉最新版，
 #                        超范围或查询失败回退钉版 TM_PINNED_VERSION=4.5.0 并明示提示；PG 钉 17）
 #   4. generate_config   生成配置（.env 600、强随机密钥不回显不进日志/状态文件、防 /www 目录）
-#   5. deploy_containers 拉镜像并启动容器（可选中文仪表盘包导入）
+#   5. deploy_containers 拉镜像并启动容器（可选仪表盘包导入）
 #   6. health_check      健康检查与贴令牌指引（失败自动回滚：仅 fresh_install 且无真实数据可执行
 #                        compose down，严禁 -v 删卷，并恢复旧 .env 配置）
 #
@@ -1073,7 +1073,7 @@ PYEOF
 }
 
 # ==============================================================================
-# Step 5: 拉镜像并启动容器（+ 可选中文仪表盘包导入）
+# Step 5: 拉镜像并启动容器（+ 可选仪表盘包导入）
 # ==============================================================================
 do_step_5_deploy_containers() {
     live_ex="$(probe_existing_json)"
@@ -1114,7 +1114,7 @@ print(json.dumps({"deploy":{"pull_ok":True,"up_ok":False,"last_error":m},"step_u
         return 1
     fi
 
-    # 可选：离线中文仪表盘包导入（走 镜像源模块 cn-dashboards.sh）
+    # 可选：离线仪表盘包导入（走 镜像源模块 cn-dashboards.sh）
     cn_status="skipped"
     if [ -n "$CN_DASH_TARBALL" ] && [ -f "${SCRIPT_DIR}/cn-dashboards.sh" ]; then
         if sh "${SCRIPT_DIR}/cn-dashboards.sh" --import --source-tarball "$CN_DASH_TARBALL" --json >/dev/null 2>&1; then

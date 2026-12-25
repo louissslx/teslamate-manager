@@ -519,10 +519,10 @@ if [ "$health_rc" -ne 0 ]; then
     emit_err "升级后 TeslaMate /health_check 在 90 秒内未就绪！升级快照已保存：${state_file}，可使用 rollback.sh 双回滚"
 fi
 
-# 6. 升级后自动重刷 Grafana 仪表盘汉化，并核对重导中文仪表盘包（署名随已导入仓库）
-log_step "第6步/共6步 恢复中文仪表盘（汉化重刷与中文包核对）..."
+# 6. 升级后自动重刷 Grafana 仪表盘汉化，并核对重导仪表盘包（署名随已导入仓库）
+log_step "第6步/共6步 恢复仪表盘（汉化重刷与仪表盘包核对）..."
 zh_status="未配置 grafana.env，已跳过自动重刷汉化"
-cndash_status="未配置 grafana.env，已跳过中文仪表盘包核对"
+cndash_status="未配置 grafana.env，已跳过仪表盘包核对"
 zh_ok=1
 cn_ok=1
 if [ -f "$GRAFANA_ENV" ]; then
@@ -555,13 +555,13 @@ if [ -f "$GRAFANA_ENV" ]; then
         attempt=$((attempt + 1))
     done
     if [ "$cn_ok" -eq 1 ]; then
-        cndash_status="${cn_msg:-中文仪表盘包核对完成}"
+        cndash_status="${cn_msg:-仪表盘包核对完成}"
     else
-        cndash_status="中文仪表盘包核对重导重试4次仍失败：${cn_err:-${cn_msg:-未知原因}}（稍后可在页面手动点击「升级后核对重导」）"
+        cndash_status="仪表盘包核对重导重试4次仍失败：${cn_err:-${cn_msg:-未知原因}}（稍后可在页面手动点击「升级后核对重导」）"
     fi
 fi
 
-# 汉化/中文包失败时 result message 明示部分成功，不冒充全部完成
+# 汉化/仪表盘包失败时 result message 明示部分成功，不冒充全部完成
 partial_success=false
 result_message="一键升级完成并通过健康验证！"
 if [ "$zh_ok" -ne 1 ] || [ "$cn_ok" -ne 1 ]; then
@@ -594,5 +594,5 @@ else
     printf '  升级前备份: %s\n' "$backup_file"
     printf '  回滚状态文件: %s\n' "$state_file"
     printf '  汉化重刷: %s\n' "$zh_status"
-    printf '  中文仪表盘包核对: %s\n' "$cndash_status"
+    printf '  仪表盘包核对: %s\n' "$cndash_status"
 fi

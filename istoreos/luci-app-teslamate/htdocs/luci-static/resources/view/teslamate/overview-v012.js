@@ -52,7 +52,7 @@ var callCnDashPreview = rpc.declare({ object: 'luci.teslamate', method: 'cn_dash
 var callCnDashUninstall = rpc.declare({ object: 'luci.teslamate', method: 'cn_dashboards_uninstall', params: ['repo'], expect: {} });
 // 页面构建号与 common/lib.sh TM_PAGE_BUILD 同步递增；后端 status 返回不一致说明页面是旧缓存版
 // 只许 [A-Za-z0-9_-]：LuCI require 把类名里的 . 换成 /，带点构建号会拼错 URL 导致白屏
-var TM_PAGE_BUILD_JS = '0-1-2-20261225-gemini1';
+var TM_PAGE_BUILD_JS = '0-1-2-20261225-gemini2';
 var callCnDashVerify = rpc.declare({ object: 'luci.teslamate', method: 'cn_dashboards_verify', params: ['repo'], expect: {} });
 var callRunUpgrade = rpc.declare({
 	object: 'luci.teslamate',
@@ -2347,7 +2347,7 @@ return view.extend({
 		]);
 
 		// ================================================================
-		// Tab 4: 设置与仪表盘（改端口 + 修改 Grafana 密码 + 汉化 + 中文仪表盘包）
+		// Tab 4: 设置与仪表盘（改端口 + 修改 Grafana 密码 + 汉化 + 仪表盘包）
 		// ================================================================
 		// 4.0 修改服务端口（4000 / 3000）
 		var portTmInput = E('input', { type: 'number', min: '1024', max: '65535', value: String(tmPort || '4000') });
