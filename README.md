@@ -19,6 +19,8 @@
 
 ![TeslaMate Manager LuCI 总览界面](docs/images/luci-overview.png)
 
+![界面演示](docs/images/demo.gif)
+
 
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [问题反馈（Issues）](https://github.com/louissslx/teslamate-manager/issues)
 

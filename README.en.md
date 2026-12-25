@@ -17,7 +17,7 @@ If you are tired of wrestling with TeslaMate's **Docker deployment, dashboard im
 
 Also included: tool self-update (official releases only, manual confirm required), Grafana password/localization tools, and sanitized diagnostics bundles.
 
-![TeslaMate Manager LuCI overview](docs/images/luci-overview.png)
+![TeslaMate Manager LuCI overview](docs/images/luci-overview-en.png)
 
 
 [CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Feedback & Issues](https://github.com/louissslx/teslamate-manager/issues)
@@ -164,18 +164,18 @@ sha256sum -c SHA256SUMS.txt
 
 | Overview & Status | Deployment Wizard (protected takeover) |
 | :---: | :---: |
-| ![Overview & Status](docs/images/luci-overview.png) | ![Deployment Wizard](docs/images/luci-deploy-wizard.png) |
+| ![Overview & Status](docs/images/luci-overview-en.png) | ![Deployment Wizard](docs/images/luci-deploy-wizard-en.png) |
 
 | Backup & Schedule | Dashboard Packs & Localization |
 | :---: | :---: |
-| ![Backup & Schedule](docs/images/luci-backup.png) | ![Dashboard Packs](docs/images/luci-chinese-dashboards.png) |
+| ![Backup & Schedule](docs/images/luci-backup-en.png) | ![Dashboard Packs](docs/images/luci-chinese-dashboards-en.png) |
 
 <details>
 <summary>Expand: Upgrade & Rollback, Offsite Backup (rclone), and the NAS CLI menu</summary>
 
 | One-click Upgrade & Double Rollback | Offsite Backup (rclone) |
 | :---: | :---: |
-| ![Upgrade & Rollback](docs/images/luci-upgrade.png) | ![Offsite Backup](docs/images/luci-offsite-backup.png) |
+| ![Upgrade & Rollback](docs/images/luci-upgrade-en.png) | ![Offsite Backup](docs/images/luci-offsite-backup-en.png) |
 
 ![CLI Menu EN](docs/images/cli-menu-en.svg)
 

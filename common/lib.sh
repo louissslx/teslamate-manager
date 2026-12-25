@@ -14,7 +14,7 @@ TM_TOOL_VERSION="0.1.2"
 # 铁律：只许 [A-Za-z0-9_-]，绝不能带点——LuCI instantiateView 把 view 路径的 / 换成 .，
 # L.require 再把 . 换回 / 拼 URL，带点构建号会被拆成子目录路径导致 404 白屏
 # （overview-0.1.2-x -> 请求 overview-0/1/2-x.js）。版本号写成 0-1-2 形式。
-TM_PAGE_BUILD="0-1-2-20261225-gemini2"
+TM_PAGE_BUILD="0-1-2-20261225-gemini3"
 
 # JSON 字符串转义：引号/反斜杠/Tab/CR/LF/退格/换页/其余控制字符全部转义，
 # 保证含控制字符的日志与报错拼出的仍是合法 JSON（awk 逐字节处理，UTF-8 原样保留）

@@ -52,7 +52,7 @@ var callCnDashPreview = rpc.declare({ object: 'luci.teslamate', method: 'cn_dash
 var callCnDashUninstall = rpc.declare({ object: 'luci.teslamate', method: 'cn_dashboards_uninstall', params: ['repo'], expect: {} });
 // 页面构建号与 common/lib.sh TM_PAGE_BUILD 同步递增；后端 status 返回不一致说明页面是旧缓存版
 // 只许 [A-Za-z0-9_-]：LuCI require 把类名里的 . 换成 /，带点构建号会拼错 URL 导致白屏
-var TM_PAGE_BUILD_JS = '0-1-2-20261225-gemini2';
+var TM_PAGE_BUILD_JS = '0-1-2-20261225-gemini3';
 var callCnDashVerify = rpc.declare({ object: 'luci.teslamate', method: 'cn_dashboards_verify', params: ['repo'], expect: {} });
 var callRunUpgrade = rpc.declare({
 	object: 'luci.teslamate',
@@ -327,6 +327,38 @@ function textOrUnknown(val) {
 	if (val === undefined || val === null || val === '')
 		return t('ui.common.unknown');
 	return String(val);
+}
+
+// 后端脚本消息为中文原文，前端按当前语言映射已知文案（未知文案原样显示，不吞信息）
+function localizeBackendText(val) {
+	if (val === undefined || val === null || val === '') return textOrUnknown(val);
+	var s = String(val).trim(), m;
+	if (s === '正常') return t('backend.health.ok');
+	if (s === '异常或未响应') return t('backend.health.bad');
+	if (s === '未知') return t('backend.health.unknown');
+	if (s === '有效（正常）') return t('token.status.valid');
+	if (s === '长期未刷新（建议关注）') return t('token.status.expiring');
+	if (s === '可能已失效（需重新登录）') return t('token.status.invalid');
+	if (s === '未登录 / 无令牌') return t('token.status.missing');
+	if (s.indexOf('已检测到有效令牌记录') === 0) return t('backend.token.valid_summary');
+	if (s.indexOf('当前数据库中尚无特斯拉令牌') === 0) return t('backend.token.missing_summary');
+	if (s.indexOf('TeslaMate 近期日志出现令牌刷新失败') === 0) return t('backend.token.invalid_summary');
+	if ((m = s.match(/^检测到已有令牌，但距离上次刷新已过去 (\d+) 天/))) return t('backend.token.expiring_summary', { days: m[1] });
+	if (s.indexOf('数据库容器未运行') === 0) return t('backend.token.unknown_summary');
+	if (s.indexOf('未检测到 docker 命令') === 0) return t('backend.token.no_docker_summary');
+	if (s.indexOf('只读查询 tokens 表失败') === 0) return t('backend.token.query_failed_summary');
+	if (s === '环境体检通过') return t('backend.wizard.preflight_ok');
+	if (s.indexOf('检测到已有 TeslaMate 容器') === 0) return t('backend.wizard.existing');
+	if (s.indexOf('未检测到已有容器或数据卷') === 0) return t('backend.wizard.fresh');
+	if (s.indexOf('只读接管模式已硬锁定') === 0) return t('backend.wizard.readonly_locked');
+	if ((m = s.match(/^工具已是最新版（(.+)）。$/))) return t('backend.selfupdate.latest', { version: m[1] });
+	if ((m = s.match(/^发现工具新版 ([^）\s]+)（当前 ([^）\s]+)）/))) return t('backend.selfupdate.available', { latest: m[1], current: m[2] });
+	if ((m = s.match(/^当前已是官方最新版本 \((.+)\)。$/))) return t('backend.update.latest', { version: m[1] });
+	if ((m = s.match(/^发现官方新版本 ([^）\s]+)（当前 ([^）\s]+)）/))) return t('backend.update.available', { latest: m[1], current: m[2] });
+	if ((m = s.match(/^当前版本 (\S+) 比官方最新正式版 (\S+) 还新/))) return t('backend.update.newer', { current: m[1], latest: m[2] });
+	if ((m = s.match(/^磁盘可用空间充足（(\d+) MB >= (\d+) MB）$/))) return t('backend.disk.ok', { free: m[1], min: m[2] });
+	if ((m = s.match(/^磁盘可用空间偏低（仅剩 (\d+) MB.*至少预留 (\d+) MB）$/))) return t('backend.disk.low', { free: m[1], min: m[2] });
+	return s;
 }
 
 var TM_TS_STALE_MS = 5 * 60 * 1000;
@@ -947,7 +979,7 @@ return view.extend({
 			rows.forEach(function(r) { containerBody.appendChild(r); });
 			statusTimeEl.innerHTML = '';
 			statusTimeEl.appendChild(makeTimestampBadge(st.checked_at));
-			healthBadgeEl.textContent = t('health.containers.check_label', { status: textOrUnknown(st.health_check) });
+			healthBadgeEl.textContent = t('health.containers.check_label', { status: localizeBackendText(st.health_check) });
 			renderPermAudit(st.perm_audit);
 			if (st.teslamate_port || st.grafana_port) {
 				updateEntryLinks(st.lan_ip || lanHost, st.teslamate_port || tmPort, st.grafana_port || gfPort);
@@ -970,10 +1002,10 @@ return view.extend({
 			tokenResultBox.appendChild(E('div', { 'class': res.expiring_soon || res.status === 'invalid' || res.status === 'missing' ? 'alert-message warning' : 'alert-message notice' }, [
 				E('p', {}, [
 					t('health.token.current_label'),
-					E('span', { 'class': badgeCls }, textOrUnknown(res.status_label)),
+					E('span', { 'class': badgeCls }, localizeBackendText(res.status_label)),
 					t('health.token.meta_line', { count: textOrUnknown(res.token_count), updated: textOrUnknown(res.last_updated) })
 				]),
-				E('p', { style: 'margin-top:4px;' }, textOrUnknown(res.summary))
+				E('p', { style: 'margin-top:4px;' }, localizeBackendText(res.summary))
 			]));
 		}
 		renderTokenStatus(tokenData);
@@ -2167,7 +2199,7 @@ return view.extend({
 				selfUpdateBox.appendChild(E('div', { 'class': 'alert-message warning' }, textOrUnknown(res.error || res.raw_message)));
 				return;
 			}
-			var children = [E('p', {}, textOrUnknown(res.message))];
+			var children = [E('p', {}, localizeBackendText(res.message))];
 			if (res.update_available) {
 				if (res.release_notes) children.push(E('pre', { style: 'white-space:pre-wrap;font-size:12px;' }, String(res.release_notes).slice(0, 2000)));
 				var applyBtn = E('button', {
@@ -2208,9 +2240,9 @@ return view.extend({
 			}
 			updateResultBox.appendChild(E('div', { 'class': 'alert-message notice' }, [
 				E('p', {}, t('update.label.current') + ': ' + textOrUnknown(res.current_version) + ' | ' + t('update.label.latest') + ': ' + textOrUnknown(res.latest_version)),
-				E('p', {}, textOrUnknown(res.update_message)),
+				E('p', {}, localizeBackendText(res.update_message)),
 				E('p', {}, 'PostgreSQL: ' + textOrUnknown(res.postgres_image) + (res.postgres_warning ? (' — ' + res.postgres_warning) : '')),
-				E('p', {}, t('update.label.disk') + ': ' + textOrUnknown(res.disk_notice))
+				E('p', {}, t('update.label.disk') + ': ' + localizeBackendText(res.disk_notice))
 			]));
 			if (res.latest_version && res.latest_version !== '未知') {
 				upgradeVersionInput.value = String(res.latest_version).replace(/^v/, '');
@@ -3237,7 +3269,7 @@ return view.extend({
 				var icon = s.status === 'done' ? '✓ ' : (s.status === 'failed' ? '✗ ' : (s.status === 'blocked' ? '🔒 ' : '○ '));
 				wizardStepsEl.appendChild(E('div', { 'class': cls }, [
 					E('div', { style: 'font-weight:600;' }, icon + d.id + '. ' + d.label),
-					E('div', { style: 'color:#555;margin-top:4px;word-break:break-word;' }, s.message || s.status)
+					E('div', { style: 'color:#555;margin-top:4px;word-break:break-word;' }, localizeBackendText(s.message || s.status))
 				]));
 			});
 
