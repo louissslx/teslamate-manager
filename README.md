@@ -17,8 +17,6 @@
 
 另外还带工具自更新（只查官方正式版、手动确认才装）、Grafana 改密/汉化和自动打码的脱敏诊断包。
 
-![TeslaMate Manager LuCI 总览界面](docs/images/luci-overview.png)
-
 ![界面演示](docs/images/demo.gif)
 
 

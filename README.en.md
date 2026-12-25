@@ -17,8 +17,6 @@ If you are tired of wrestling with TeslaMate's **Docker deployment, dashboard im
 
 Also included: tool self-update (official releases only, manual confirm required), Grafana password/localization tools, and sanitized diagnostics bundles.
 
-![TeslaMate Manager LuCI overview](docs/images/luci-overview-en.png)
-
 ![Demo](docs/images/demo-en.gif)
 
 
