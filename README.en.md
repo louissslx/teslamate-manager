@@ -19,7 +19,6 @@ Also included: tool self-update (official releases only, manual confirm required
 
 ![TeslaMate Manager LuCI overview](docs/images/luci-overview.png)
 
-![Feature tour: overview, upgrade, dashboard packs, localization](docs/images/demo.gif)
 
 [CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Feedback & Issues](https://github.com/louissslx/teslamate-manager/issues)
 
