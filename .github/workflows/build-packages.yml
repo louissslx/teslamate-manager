@@ -43,8 +43,8 @@ jobs:
           done
           echo "[OK] sh -n passed"
 
-      - name: Check overview.js syntax
-        run: node --check istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js
+      - name: Check overview-v012.js syntax
+        run: node --check istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview-v012.js
 
       - name: Check locales consistency
         run: sh common/locales/check-locales.sh </dev/null
