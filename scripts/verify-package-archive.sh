@@ -132,8 +132,11 @@ case "$ARCHIVE" in
         ;;
 esac
 
+# OpenWrt 25.12 SDK 对 PKGARCH=all 可能产出 arch=noarch，与 istoreos/install.sh 同口径放行
 if [ -n "$ARCH_FOUND" ] && [ "$ARCH_FOUND" != "$EXPECTED_ARCH" ]; then
-    die "包架构不符: 实际=${ARCH_FOUND} 期望=${EXPECTED_ARCH}"
+    if [ "$EXPECTED_ARCH" != "all" ] || [ "$ARCH_FOUND" != "noarch" ]; then
+        die "包架构不符: 实际=${ARCH_FOUND} 期望=${EXPECTED_ARCH}"
+    fi
 fi
 if [ -z "$ARCH_FOUND" ]; then
     printf '[WARN] 未从控制段读取到架构字段（请确保文件名/构建变量为 PKGARCH=%s）\n' "$EXPECTED_ARCH" >&2
@@ -151,7 +154,7 @@ fi
 
 # 显式二次确认 CI 构建 关键入口文件存在（与 verify-package-tree.sh 双保险）
 for key_path in \
-    "www/luci-static/resources/view/teslamate/overview.js" \
+    "www/luci-static/resources/view/teslamate/overview-v012.js" \
     "www/luci-static/resources/view/teslamate/locales/zh.json" \
     "www/luci-static/resources/view/teslamate/locales/en.json" \
     "usr/libexec/rpcd/luci.teslamate" \

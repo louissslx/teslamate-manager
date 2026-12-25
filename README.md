@@ -1,30 +1,12 @@
 # TeslaMate Manager · 特斯拉数据管理工具
 
-> 告别手敲 Docker 命令：iStoreOS / OpenWrt 图形面板 & NAS 菜单一键部署、排错、备份、升级 TeslaMate（支持导入中文峰谷电价仪表盘）
+> 特斯拉行车/充电记录管理：软路由 / NAS 一键部署 · 备份恢复 · 中文仪表盘 · 峰谷电价
 
 **中文** | [English](README.en.md)
 
-面向 **iStoreOS / OpenWrt 软路由与通用 NAS / Linux Docker 环境** 的免费开源 TeslaMate 管理工具（路由器 LuCI 后台页面 + SSH 交互菜单）。无需手敲复杂命令，不重装现有容器、不动已有数据卷，一站式完成部署接管、状态排错、定时备份、安全升级与中文仪表盘导入。
+面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 管理工具（路由器后台页面 + 命令行菜单）——不重装现有容器、不动数据卷，提供部署向导、备份恢复、仪表盘包管理（预设中文全功能包/英文增强包/官方原版，多包共存、导入预览、同 UID 冲突默认跳过、单包卸载、自动汉化可关，LuCI 与 CLI 同步）、升级与回退（同时还原旧版本和数据库，升级后核对容器实际版本防假成功）、工具自更新（只查官方正式版，手动确认才装，校验码对不上绝不装）、Fake-IP 检测、国内镜像源测活（放宽超时并自动重试，慢代理不再误报不可达）、Grafana 改密/汉化与自动打码脱敏诊断。页面地址带构建号，工具更新后普通窗口打开即新版、不用强制刷新；导入/卸载等操作完成后页面状态自动重新采集。
 
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [问题反馈（Issues）](https://github.com/louissslx/teslamate-manager/issues)
-
-![LuCI 总览与状态（真机截图，已脱敏）](docs/images/luci-overview.png)
-
-*LuCI 服务页真机截图（已脱敏）：快捷入口、容器状态总览与敏感配置 600 权限巡检。*
-
-**为什么用它？把折腾命令变成点点鼠标：**
-
-- **告别手敲指令，图形化一键部署 / 接管**：6 步向导自动测速、生成配置；已有 TeslaMate 部署自动进入保护模式，**只接管不覆盖原有数据**。
-- **容器状态与排错一目了然**：不再对着黑框猜“为什么连不上车”，面板直接看容器存活、国内镜像源测速、Fake-IP 代理冲突自检（只给指引不改代理配置）与一键脱敏诊断。
-- **防丢备份与可回退升级**：定时备份 7 日 / 4 周 / 3 月保留、手动备份可锁定防误删、加密迁移包换机导入；升级前自动备份、健康检查与双回滚，拦截 PostgreSQL 跨主版本误升。
-- **一键导入中文峰谷电价仪表盘**：按需拉取社区项目 [wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)（AGPL-3.0-or-later），本项目只提供导入与管理，**不冒充原创、不再分发上游 JSON**，署名见文末致谢。
-
-| 你装在哪 | 用什么入口 | 下载 |
-|---|---|---|
-| iStoreOS / OpenWrt 软路由 | LuCI 服务页（路由器后台内） | `.ipk`（24.10.x）/ `.apk`（25.12+） |
-| 群晖 / 飞牛 / 绿联 / 通用 NAS、Linux 服务器 | `tm-cli` 命令行交互菜单（SSH） | `teslamate-onekey-cli-*.tar.gz` |
-
-> 无独立网页面板：NAS 端不另开端口开网页，管理走 SSH 菜单，避免多一个可被爆破的入口。仅限局域网使用，勿把 4000/3000 映射到公网。
 
 ---
 
@@ -43,27 +25,58 @@
 
 | 组件 | 当前参考/适配版本 | 说明 |
 |---|---|---|
-| TeslaMate | `4.5.x`（参考 `4.5.0`） | 仅维护与升级提示，不强改官方容器 |
-| Grafana | `13.3.x`（内置于 `teslamate/grafana:4.5.0`） | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
+| TeslaMate | `4.6.x`（真机验证 `4.5.0` → `4.6.0` 一键升级） | 仅维护与升级提示，不强改官方容器 |
+| Grafana | 内置于 `teslamate/grafana:4.6.0` | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
 | PostgreSQL | `17` | **严禁跨主版本直接升级镜像**，跨版须用 `pg_dump` / `pg_restore` 迁移 |
-| 包版本 | `0.1.1-r1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
+| 包版本 | `0.1.2-r1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
 
 ---
 
 ## 一键安装与卸载
 
-> **当前验证状态（诚实标注）**：v0.1.1 已完成并在 iStoreOS 软路由真机部署验证日常管理与备份；尚未在干净虚拟机完成全流程真装验证，新装用户请先备份。**升级双回滚**（同时还原旧镜像版本和数据库快照）代码已实现但尚未在真机完成端到端演练（见[演练手册](docs/升级与回滚演练手册.md)）；**告警通知（Webhook 真实推送）与异地备份（rclone 连接真实云盘）**已完成逻辑实现并通过静态/演练检查，但尚未连接真实外部通知渠道/云盘实测，使用前请先点击测试/演练。GitHub Release v0.1.1 已发布，可在 [Releases](https://github.com/louissslx/teslamate-manager/releases) 下载。
+> **状态**：v0.1.2 为当前版本，已在 iStoreOS 软路由真机完整验证：工具自更新入口、一键升级 TeslaMate 4.5.0 → 4.6.0（升级后核对容器实际版本）、双回滚演练（只检不改）校验通过、仪表盘包多包共存与单包卸载隔离、更新后页面免强制刷新、操作后状态自动刷新。尚未在干净虚拟机全流程真装验证，新装用户请先备份、按离线模式试装。**告警通知（Webhook 真实推送）与异地备份（rclone 连接真实云盘）**已完成逻辑实现并通过静态/演练检查，但尚未连接真实外部通知渠道/云盘实测，使用前建议先点击测试/演练；真实回滚（真还原旧版本与数据库）尚未在真机端到端演练，OpenWrt 25.12 .apk 包尚未真机实装。可在 [Releases](https://github.com/louissslx/teslamate-manager/releases) 下载。
 
-### 1. iStoreOS / OpenWrt 两行在线一键安装（推荐）
+### 0. 准备工作：把安装脚本或安装包放到路由器上
 
-SSH 登录路由器后直接执行（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：
+开始前，先通过 SSH 登录路由器，按下面任一方式把文件拿到路由器本地：
+
+- **方式 A（推荐）**：从 GitHub Releases 下载对应格式的 `.ipk` / `.apk` 与 `SHA256SUMS.txt`（以及仓库中的 `istoreos/install.sh`），上传到路由器同一目录（`install.sh` 在仓库 `istoreos/` 目录里单独下载，Release 附件里没有它；下面命令按三件套在同一目录写）。
+- **方式 B（直接拉取仓库源码）**：
+  ```sh
+  git clone https://github.com/louissslx/teslamate-manager.git
+  cd teslamate-manager
+  ```
+
+> **提示（iStoreOS / OpenWrt 24.10 新装环境）**：如果路由器尚未安装 `openssl-util`、`curl` 等硬依赖，请先执行一次 `opkg update`，避免安装本地 `.ipk` 时提示找不到依赖。
+
+### 1. iStoreOS / OpenWrt 安装（推荐）
+
+**在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/louissslx/teslamate-manager/main/istoreos/install.sh
 sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
 
-> **提示（iStoreOS / OpenWrt 24.10 新装环境）**：如果路由器尚未安装 `openssl-util`、`curl` 等硬依赖，请先执行一次 `opkg update`，避免安装 `.ipk` 时提示找不到依赖。
+**离线本地包模式（配合 `SHA256SUMS.txt` 校验）：**
+
+```sh
+# iStoreOS 24.10 (.ipk) — 若首次安装缺依赖，请先执行 opkg update
+sh ./install.sh --mode offline \
+  --pkg ./luci-app-teslamate_0.1.2-r1_all.ipk \
+  --sha256sums ./SHA256SUMS.txt
+
+# OpenWrt 25.12 (.apk)
+sh ./install.sh --mode offline \
+  --pkg ./luci-app-teslamate-0.1.2-r1.apk \
+  --sha256sums ./SHA256SUMS.txt
+```
+
+**离线源码覆盖模式（方式 B 拉源码时用，也用于快速回滚）：**
+
+```sh
+sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-manager
+```
 
 安装完成后运行自检：
 
@@ -71,44 +84,15 @@ sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
 ```
 
-<details>
-<summary>网络受限备选：离线三件套本地包安装 / 源码覆盖模式</summary>
-
-#### 方式 A：离线本地包模式（配合 `SHA256SUMS.txt` 校验）
-
-从 [Releases](https://github.com/louissslx/teslamate-manager/releases) 下载对应格式的 `.ipk` / `.apk` 与 `SHA256SUMS.txt`，并从仓库 `istoreos/` 目录单独下载 `install.sh`（Release 附件中不含 `install.sh`），三者上传到路由器同一目录后执行：
-
-```sh
-# iStoreOS 24.10 (.ipk) — 若首次安装缺依赖，请先执行 opkg update
-sh ./install.sh --mode offline \
-  --pkg ./luci-app-teslamate_0.1.1-r1_all.ipk \
-  --sha256sums ./SHA256SUMS.txt
-
-# OpenWrt 25.12 (.apk)
-sh ./install.sh --mode offline \
-  --pkg ./luci-app-teslamate-0.1.1-r1.apk \
-  --sha256sums ./SHA256SUMS.txt
-```
-
-#### 方式 B：离线源码覆盖模式（也用于快速回滚）
-
-```sh
-git clone https://github.com/louissslx/teslamate-manager.git
-cd teslamate-manager
-sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-manager
-```
-
-</details>
-
 ### 2. 通用 NAS / Linux CLI 安装（无需 LuCI）
 
 ```sh
-tar -xzf teslamate-onekey-cli-0.1.1.tar.gz
-cd teslamate-onekey-cli-0.1.1
+tar -xzf teslamate-onekey-cli-0.1.2.tar.gz
+cd teslamate-onekey-cli-0.1.2
 sh tm-cli
 ```
 
-NAS 用户从 Releases 下载 `teslamate-onekey-cli-0.1.1.tar.gz` 与 `SHA256SUMS.txt` 即可；不用了删掉解压目录就行，不影响 Docker 容器和已有备份。
+NAS 用户从 Releases 下载 `teslamate-onekey-cli-0.1.2.tar.gz` 与 `SHA256SUMS.txt` 即可；不用了删掉解压目录就行，不影响 Docker 容器和已有备份。
 
 ### 3. 干净卸载（保留用户配置与数据）
 
@@ -138,38 +122,13 @@ sha256sum -c SHA256SUMS.txt
 
 ## 界面预览
 
-> 已在 iStoreOS 软路由真机部署验证，提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导。以下均为真机截图，统一采用裁切与 100% 实色遮盖/示例数据脱敏（禁用马赛克），已遮蔽真实局域网 IP、路径与采集时间。
-
-### 核心功能（LuCI 图形向导与中文仪表盘）
-
-**部署向导（6 步状态机，已有部署只接管不覆盖数据）**
-
-![部署向导](docs/images/luci-deploy-wizard.png)
-
-**中文仪表盘包一键导入（图表来自 wjsall/teslamate-chinese-dashboards，本项目只做导入管理）**
-
-![中文仪表盘包导入](docs/images/luci-chinese-dashboards.png)
-
-<details>
-<summary>展开查看更多功能截图（定时备份 / 升级与双回滚 / 异地备份 / NAS CLI 交互菜单）</summary>
-
-**备份与定时（7 日 / 4 周 / 3 月保留，手动备份可锁定）**
-
-![备份与定时](docs/images/luci-backup.png)
-
-**升级与回滚（升级前备份 + 双回滚，真机端到端演练未做）**
-
-![升级与回滚](docs/images/luci-upgrade.png)
-
-**异地加密包备份（rclone copy，未真连云盘实测，使用前先演练）**
-
-![异地备份](docs/images/luci-offsite-backup.png)
-
-**CLI 交互菜单（通用 NAS / SSH，矢量菜单示意图）**
+### CLI 交互菜单（通用 NAS / SSH，菜单示意图）
 
 ![CLI Menu ZH](docs/images/cli-menu-zh.svg)
 
-</details>
+### LuCI 服务页（iStoreOS / OpenWrt）
+
+> 已在 iStoreOS 软路由真机部署验证，提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导。
 
 ---
 
@@ -225,7 +184,7 @@ sh /usr/share/teslamate-onekey/common/diag-bundle.sh --generate
 - **开源协议**：本项目遵循 **`AGPL-3.0-or-later`**（详见 [LICENSE](LICENSE)）。上游 [TeslaMate](https://github.com/teslamate-org/teslamate) 自 `v3.0.0` 起同样使用 `AGPL-3.0-or-later`。
 - **非官方与持续维护说明**：本项目为个人开源工具，与 Tesla, Inc. 及 TeslaMate 官方团队无任何隶属、背书或合作关系；项目持续积极更新与迭代，使用前请务必做好备份并自行评估风险。
 - **中文仪表盘包致谢**：
-  - 本项目中文仪表盘包导入功能（`common/cn-dashboards.sh`）支持按需在本机导入 **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)**（含峰谷电价等社区增强图表，许可证：`AGPL-3.0-or-later`）。
+  - 本项目中文仪表盘包导入功能（`common/cn-dashboards.sh`）默认按需在本机导入 **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)**（含峰谷电价等社区增强图表，许可证：`AGPL-3.0-or-later`）；也可填其他 `owner/repo` 导入结构相同的仪表盘包，页面标题/出处/文件夹署名会随仓库变化，非默认包许可证以原仓库为准。预设还包括英文增强包 [jheredianet/Teslamate-CustomGrafanaDashboards](https://github.com/jheredianet/Teslamate-CustomGrafanaDashboards)（MIT）与官方原版 teslamate-org/teslamate；多包共存互不覆盖，CLI 用法 `tm-cli dashboards [status|check|preview|import|verify|uninstall] --repo owner/repo`。工具更新后页面地址带构建号，直接打开即新版不用强制刷新。
   - 本仓库**仅分发自研脚本、LuCI 代码与独立标题中英文对照表（`common/zh-pack/zh_map.json`）**，**不包含也不再分发任何修改后的上游仪表盘 JSON 文件**。
 
 ---

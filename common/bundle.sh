@@ -28,6 +28,7 @@ DB_NAME="${DATABASE_NAME:-teslamate}"
 LAN_IP="${LAN_IP:-127.0.0.1}"
 TESLAMATE_PORT="${TESLAMATE_PORT:-4000}"
 BUNDLE_FILE=""
+OUTPUT_NAME=""
 CONFIRM_IMPORT=""
 CONFIRM_BUNDLE=""
 REQUIRE_GRAFANA_DB=0
@@ -388,7 +389,9 @@ do_list() {
             fname="$(basename "$f")"
             fsize="$(wc -c < "$f" | tr -d ' ')"
             mtime_epoch="$(stat -c '%Y' "$f" 2>/dev/null || echo 0)"
+            # BusyBox date 未必支持 @epoch：退回 stat 人类可读时间；管道 cut 会吞 stat 失败，空串再兜底未知
             mtime_str="$(date -d "@${mtime_epoch}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || stat -c '%y' "$f" 2>/dev/null | cut -d. -f1 || echo '未知')"
+            [ -n "$mtime_str" ] || mtime_str="未知"
             sha_ok="unknown"
             if [ -f "${f}.sha256" ] && command -v sha256sum >/dev/null 2>&1; then
                 exp="$(awk '{print $1}' "${f}.sha256" 2>/dev/null || true)"
@@ -418,6 +421,13 @@ do_export() {
     command -v tar >/dev/null 2>&1 || emit_err "缺少 tar 依赖，无法打包迁移包"
     command -v docker >/dev/null 2>&1 || emit_err "缺少 docker 依赖，无法导出数据库"
     tm_assert_not_web_dir "$BACKUP_DIR" || emit_err "安全拦截：备份目录不得位于 Web 目录下 ($BACKUP_DIR)"
+    if [ -n "$OUTPUT_NAME" ]; then
+        tm_validate_safe_filename "$OUTPUT_NAME" || emit_err "安全拦截：--output 只能是纯文件名（禁止路径穿越）"
+        case "$OUTPUT_NAME" in
+            *.tmbundle.enc) : ;;
+            *) emit_err "安全拦截：--output 文件名必须以 .tmbundle.enc 结尾" ;;
+        esac
+    fi
 
     read_passphrase_from_stdin 1
 
@@ -581,7 +591,7 @@ PYEOF
 
     # 8. 打包并用 openssl 锁定 -md sha256 加密（口令经 fd:3 传入）
     ts="$(date '+%Y%m%d_%H%M%S')"
-    out_name="teslamate_bundle_${ts}.tmbundle.enc"
+    out_name="${OUTPUT_NAME:-teslamate_bundle_${ts}.tmbundle.enc}"
     out_path="${bundles_dir}/${out_name}"
     raw_tgz="${WORK_DIR}/bundle.tar.gz"
 
@@ -835,6 +845,7 @@ while [ $# -gt 0 ]; do
         --inspect) ACTION="inspect"; shift ;;
         --import) ACTION="import"; shift ;;
         --file) [ $# -ge 2 ] || emit_err "缺少 --file 参数"; BUNDLE_FILE="$2"; shift 2 ;;
+        --output) [ $# -ge 2 ] || emit_err "缺少 --output 参数"; OUTPUT_NAME="$2"; shift 2 ;;
         --config) [ $# -ge 2 ] || emit_err "缺少 --config 参数"; CONFIG_FILE="$2"; load_safe_env "$CONFIG_FILE"; shift 2 ;;
         --grafana-env) [ $# -ge 2 ] || emit_err "缺少 --grafana-env 参数"; GRAFANA_ENV="$2"; shift 2 ;;
         --backup-dir) [ $# -ge 2 ] || emit_err "缺少 --backup-dir 参数"; BACKUP_DIR="$2"; shift 2 ;;
@@ -844,7 +855,7 @@ while [ $# -gt 0 ]; do
         --require-grafana-db) REQUIRE_GRAFANA_DB=1; shift ;;
         --json) JSON_OUTPUT=1; shift ;;
         -h|--help)
-            printf '用法: bundle.sh [--export|--list|--inspect|--import] [--file <文件名>] [--backup-dir <目录>] [--json]\n'
+            printf '用法: bundle.sh [--export|--list|--inspect|--import] [--file <文件名>] [--output <文件名.tmbundle.enc>] [--backup-dir <目录>] [--json]\n'
             exit 0
             ;;
         *) emit_err "不支持的参数: $1" ;;

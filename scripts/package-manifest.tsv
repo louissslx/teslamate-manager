@@ -14,18 +14,19 @@ luci	755	istoreos/luci-app-teslamate/root/usr/libexec/rpcd/luci.teslamate	/usr/l
 luci	644	istoreos/luci-app-teslamate/root/usr/share/luci/menu.d/luci-app-teslamate.json	/usr/share/luci/menu.d/luci-app-teslamate.json	no
 luci	644	istoreos/luci-app-teslamate/root/usr/share/rpcd/acl.d/luci-app-teslamate.json	/usr/share/rpcd/acl.d/luci-app-teslamate.json	no
 luci	755	istoreos/luci-app-teslamate/root/www/cgi-bin/teslamate-transfer	/www/cgi-bin/teslamate-transfer	no
-luci	644	istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js	/www/luci-static/resources/view/teslamate/overview.js	no
+luci	644	istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview-v012.js	/www/luci-static/resources/view/teslamate/overview-v012.js	no
 luci	644	common/locales/zh.json	/www/luci-static/resources/view/teslamate/locales/zh.json	no
 luci	644	common/locales/en.json	/www/luci-static/resources/view/teslamate/locales/en.json	no
 luci	755	istoreos/verify-install.sh	/usr/share/teslamate-onekey/istoreos/verify-install.sh	no
 
-# --- common/ 维护脚本 (24 files, 755) ---
+# --- common/ 维护脚本 (25 files, 755) ---
 common	755	common/lib.sh	/usr/share/teslamate-onekey/common/lib.sh	no
 common	755	common/task-runner.sh	/usr/share/teslamate-onekey/common/task-runner.sh	no
 common	755	common/backup.sh	/usr/share/teslamate-onekey/common/backup.sh	no
 common	755	common/backup-manage.sh	/usr/share/teslamate-onekey/common/backup-manage.sh	no
 common	755	common/restore.sh	/usr/share/teslamate-onekey/common/restore.sh	no
 common	755	common/check-update.sh	/usr/share/teslamate-onekey/common/check-update.sh	no
+common	755	common/self-update.sh	/usr/share/teslamate-onekey/common/self-update.sh	no
 common	755	common/fakeip-check.sh	/usr/share/teslamate-onekey/common/fakeip-check.sh	no
 common	755	common/grafana-password.sh	/usr/share/teslamate-onekey/common/grafana-password.sh	no
 common	755	common/token-status.sh	/usr/share/teslamate-onekey/common/token-status.sh	no

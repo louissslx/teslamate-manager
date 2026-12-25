@@ -16,7 +16,7 @@
 # 1. zh.json 与 en.json 为合法 JSON，顶层命名空间严格为 ui 与 dashboards
 # 2. ui 键名符合三段点分规范，且中英文值均为非空字符串
 # 3. zh.json 与 en.json 在 ui、dashboards 两个命名空间下键集合完全一致
-# 4. 扫描 overview.js 中全部 t('...')/t("...") 调用，缺键直接报错（exit 1）
+# 4. 扫描 overview-v012.js 中全部 t('...')/t("...") 调用，缺键直接报错（exit 1）
 # 5. 回退链逻辑自测：current_lang -> zh -> 安全占位文案（绝不暴露原始键名）
 
 set -eu
@@ -27,11 +27,25 @@ EN_FILE="${SCRIPT_DIR}/en.json"
 
 OVERVIEW_JS="${1:-}"
 if [ -z "$OVERVIEW_JS" ]; then
-    if [ -f "${SCRIPT_DIR}/../../istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js" ]; then
-        OVERVIEW_JS="${SCRIPT_DIR}/../../istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview.js"
-    elif [ -f "/www/luci-static/resources/view/teslamate/overview.js" ]; then
-        OVERVIEW_JS="/www/luci-static/resources/view/teslamate/overview.js"
+    if [ -f "${SCRIPT_DIR}/../../istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview-v012.js" ]; then
+        # 源码树布局
+        OVERVIEW_JS="${SCRIPT_DIR}/../../istoreos/luci-app-teslamate/htdocs/luci-static/resources/view/teslamate/overview-v012.js"
+    else
+        # 装机布局：view 文件已改名为 overview-<构建号>.js（缓存失效），
+        # 相对 common/locales 上溯到根再进 www；写死 overview-v012.js 会找不到、
+        # 静默跳过前端引用扫描还报 OK。NAS CLI 包没有 view 文件，找不到时明说跳过。
+        for cand in "${SCRIPT_DIR}/../../../../../www/luci-static/resources/view/teslamate"/overview*.js \
+                    /www/luci-static/resources/view/teslamate/overview*.js; do
+            if [ -f "$cand" ]; then
+                OVERVIEW_JS="$cand"
+                break
+            fi
+        done
     fi
+fi
+if [ -z "$OVERVIEW_JS" ] || [ ! -f "$OVERVIEW_JS" ]; then
+    printf '[WARN] 未找到 overview*.js，前端 t() 引用扫描跳过（NAS CLI 包无 LuCI 页面时属正常）\n' >&2
+    OVERVIEW_JS=""
 fi
 
 PY=""
@@ -102,10 +116,10 @@ if overview_path and os.path.isfile(overview_path):
     missing_zh = [k for k in refs if k not in zh["ui"]]
     missing_en = [k for k in refs if k not in en["ui"]]
     if missing_zh:
-        print(f"[FAIL] overview.js 引用但 zh.json 缺失的键 ({len(missing_zh)}): {missing_zh[:10]}", file=sys.stderr)
+        print(f"[FAIL] overview-v012.js 引用但 zh.json 缺失的键 ({len(missing_zh)}): {missing_zh[:10]}", file=sys.stderr)
         errors += 1
     if missing_en:
-        print(f"[FAIL] overview.js 引用但 en.json 缺失的键 ({len(missing_en)}): {missing_en[:10]}", file=sys.stderr)
+        print(f"[FAIL] overview-v012.js 引用但 en.json 缺失的键 ({len(missing_en)}): {missing_en[:10]}", file=sys.stderr)
         errors += 1
 
 if errors:
@@ -129,5 +143,5 @@ assert missing_res != "missing.test.key" and missing_res == "Unavailable text"
 missing_res_zh = translate({"ui": {}}, {"ui": {}}, "ui", "missing.test.key", "zh")
 assert missing_res_zh != "missing.test.key" and missing_res_zh == "文案暂缺"
 
-print(f"[OK] locales 校验通过: ui={len(zh['ui'])} 键, dashboards={len(zh['dashboards'])} 键, overview.js 引用={ref_count} 键, 回退链(current->zh->安全占位不露键名)自测通过")
+print(f"[OK] locales 校验通过: ui={len(zh['ui'])} 键, dashboards={len(zh['dashboards'])} 键, overview-v012.js 引用={ref_count} 键, 回退链(current->zh->安全占位不露键名)自测通过")
 PYEOF

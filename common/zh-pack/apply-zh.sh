@@ -39,7 +39,7 @@ emit_error() {
     msg="$1"
     now="$(date '+%Y-%m-%d %H:%M:%S')"
     if [ "$JSON_OUTPUT" -eq 1 ]; then
-        esc="$(printf '%s' "$msg" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' ')"
+        esc="$(printf '%s' "$msg" | tr '\000-\010\013\014\016-\037\177' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | tr '\n' ' ')"
         printf '{"ok":false,"configured":false,"error":"%s","checked_at":"%s"}\n' "$esc" "$now"
     else
         printf '[ERROR] %s\n' "$msg" >&2
@@ -67,6 +67,7 @@ load_safe_grafana_env() {
     esac
 
     while IFS= read -r line || [ -n "$line" ]; do
+        line="$(printf '%s' "$line" | tr -d '\r')"
         case "$line" in
             ''|'#'*) continue ;;
         esac
@@ -142,6 +143,7 @@ export GRAFANA_URL GRAFANA_TOKEN UID_MAP_FILE ZH_MAP_FILE LOCALE_ZH_FILE MODE DR
 python3 - <<'PYEOF'
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -193,6 +195,34 @@ title_fallback.update(locale_dashboards)
 title_fallback.update(zh_map)
 zh_values = set(title_fallback.values())
 
+# 统计口径：已汉化按标题含中文字符计（上游自带中文也算，不只数词典译文命中）；
+# 变量名标题（如 $car_id）不是给人看的文案，单独计数、不进分母。
+CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+VARIABLE_TITLE_RE = re.compile(r"^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$")
+
+
+def classify_title(stats, cur_title, new_title):
+    """按新口径记一笔标题统计，返回是否计入分母。"""
+    if VARIABLE_TITLE_RE.match(cur_title.strip()):
+        stats["variable_titles"] += 1
+        return False
+    stats["total_titles"] += 1
+    if cur_title in zh_values or (new_title and new_title == cur_title):
+        stats["dict_zh"] += 1
+    # 已汉化按含中文计：当前标题含中文就算（哪怕词典还想换成另一译文、同时记待替换）；
+    # apply 真执行（非 dry-run）时刚刷成中文的也算，避免刷完报的已汉化数比实际少一截。
+    # pending 与 already_zh 因此可重叠，unmapped 只记非中文且无译文的。
+    will_apply = mode == "apply" and not dry_run
+    if CJK_RE.search(cur_title) or (
+        will_apply and new_title and new_title != cur_title and CJK_RE.search(new_title)
+    ):
+        stats["already_zh"] += 1
+    if new_title and new_title != cur_title:
+        stats["pending_updates"] += 1
+    elif not CJK_RE.search(cur_title):
+        stats["unmapped"] += 1
+    return True
+
 
 def lookup_dashboard_title(uid, current_title):
     entry = uid_dashboards.get(uid)
@@ -224,20 +254,14 @@ def walk_panels(uid, panels, stats, apply_changes, export_panels=None):
         pid = panel.get("id")
         cur_title = panel.get("title")
         if isinstance(cur_title, str) and cur_title.strip():
-            stats["total_titles"] += 1
             new_title, source = lookup_panel_title(uid, pid, cur_title)
             if export_panels is not None and pid is not None:
                 if new_title:
                     export_panels[str(pid)] = new_title
-            if new_title and new_title != cur_title:
-                stats["pending_updates"] += 1
-                if apply_changes:
-                    panel["title"] = new_title
-                    stats["changed_in_dash"] += 1
-            elif cur_title in zh_values or (new_title and new_title == cur_title):
-                stats["already_zh"] += 1
-            else:
-                stats["unmapped"] += 1
+            classify_title(stats, cur_title, new_title)
+            if new_title and new_title != cur_title and apply_changes:
+                panel["title"] = new_title
+                stats["changed_in_dash"] += 1
         # 仅递归处理折叠行内嵌套 panels，不触碰 targets / templating / datasource
         nested = panel.get("panels")
         if isinstance(nested, list):
@@ -267,7 +291,9 @@ stats = {
     "dashboards_skipped": 0,
     "dashboards_failed": 0,
     "total_titles": 0,
+    "variable_titles": 0,
     "already_zh": 0,
+    "dict_zh": 0,
     "pending_updates": 0,
     "unmapped": 0,
     "changed_in_dash": 0,
@@ -300,19 +326,13 @@ for item in dash_list:
     export_dash_title = None
 
     if isinstance(cur_dash_title, str) and cur_dash_title.strip():
-        stats["total_titles"] += 1
         new_dash_title, _ = lookup_dashboard_title(uid, cur_dash_title)
         if new_dash_title:
             export_dash_title = new_dash_title
-        if new_dash_title and new_dash_title != cur_dash_title:
-            stats["pending_updates"] += 1
-            if mode == "apply":
-                dash["title"] = new_dash_title
-                stats["changed_in_dash"] += 1
-        elif cur_dash_title in zh_values or (new_dash_title and new_dash_title == cur_dash_title):
-            stats["already_zh"] += 1
-        else:
-            stats["unmapped"] += 1
+        classify_title(stats, cur_dash_title, new_dash_title)
+        if new_dash_title and new_dash_title != cur_dash_title and mode == "apply":
+            dash["title"] = new_dash_title
+            stats["changed_in_dash"] += 1
 
     walk_panels(uid, dash.get("panels", []), stats, mode == "apply", export_panels)
 
@@ -364,7 +384,11 @@ result = {
     "dashboards_skipped": stats["dashboards_skipped"],
     "dashboards_failed": stats["dashboards_failed"],
     "total_titles": stats["total_titles"],
+    "all_titles": stats["total_titles"] + stats["variable_titles"],
+    "variable_titles": stats["variable_titles"],
     "already_zh": stats["already_zh"],
+    "chinese_titles": stats["already_zh"],
+    "dict_zh": stats["dict_zh"],
     "pending_updates": stats["pending_updates"],
     "unmapped": stats["unmapped"],
     "errors": errors,
@@ -375,7 +399,7 @@ if json_output:
 else:
     print(f"=== Grafana 仪表盘汉化 ({mode}, dry_run={dry_run}) [{checked_at}] ===")
     print(f"扫描仪表盘: {stats['dashboards_scanned']} | 已更新: {stats['dashboards_updated']} | 跳过(无变更): {stats['dashboards_skipped']} | 失败: {stats['dashboards_failed']}")
-    print(f"标题统计:   总数 {stats['total_titles']} | 已汉化 {stats['already_zh']} | 待替换 {stats['pending_updates']} | 未在词典 {stats['unmapped']}")
+    print(f"标题统计:   已汉化(含中文) {stats['already_zh']} / {stats['total_titles']} | 其中词典译文 {stats['dict_zh']} | 待替换 {stats['pending_updates']} | 词典外非中文标题 {stats['unmapped']} | 变量名标题(不计入) {stats['variable_titles']}")
     if mode == "export_uid_map":
         print(f"已导出 {len(exported)} 个仪表盘的 UID+Panel ID 映射到: {uid_map_file}")
     if errors:

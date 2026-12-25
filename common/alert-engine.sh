@@ -7,7 +7,7 @@
 #    - backup_failed       备份失败或 pg_restore -l 验真失败（消费 备份模块 backup-status.json）
 #    - disk_low            备份目录/宿主机可用磁盘空间低于阈值
 #    - container_down      核心容器（teslamate/database/grafana/mosquitto）异常退出
-#    - cn_dashboards_update 中文仪表盘包有新版本（消费 cn-dashboards-state.json）
+#    - cn_dashboards_update 仪表盘包有新版本（消费 cn-dashboards-state.json 多包状态，逐包判断）
 #    - perm_600_violation  敏感配置 .env/webhook/rclone 权限非 600（消费 安全模块 verify-install.sh --perm-audit-json）
 # 2. 可选 Webhook 通用 POST，兼容五种格式（按 type 组包）：
 #    - generic  通用 JSON（可选 X-TeslaMate-Signature HMAC-SHA256 签名）
@@ -446,11 +446,24 @@ def collect_snapshot(cfg):
         pass
     snap["containers"] = containers
 
-    # 5. 中文仪表盘包状态（可选联网检查）
+    # 5. 仪表盘包状态（可选联网检查：已装的每个包都查，不只默认包）
     if WITH_ONLINE:
         cn_sh = os.path.join(SCRIPT_DIR, "cn-dashboards.sh")
         if os.path.isfile(cn_sh):
-            run_cmd_json(["sh", cn_sh, "--check-update", "--state-file", CN_STATE, "--json"], timeout=12)
+            cn_before = read_json_file(CN_STATE, {})
+            repos = []
+            pkgs = cn_before.get("packages") if isinstance(cn_before.get("packages"), dict) else {}
+            for pk in pkgs.values():
+                if isinstance(pk, dict) and pk.get("installed") is True and pk.get("repo"):
+                    repos.append(str(pk["repo"]))
+            if not repos and cn_before.get("installed") and cn_before.get("repo"):
+                repos = [str(cn_before["repo"])]
+            if not repos:
+                repos = ["wjsall/teslamate-chinese-dashboards"]
+            for repo in sorted(set(repos)):
+                if re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", repo):
+                    run_cmd_json(["sh", cn_sh, "--check-update", "--repo", repo,
+                                  "--state-file", CN_STATE, "--json"], timeout=12)
     snap["cn_dashboards"] = read_json_file(CN_STATE, {})
 
     # 6. 敏感配置 600 权限巡检（安全模块 verify-install.sh --perm-audit-json）
@@ -549,22 +562,36 @@ def evaluate_alerts(snap, cfg):
             "key_detail": ",".join(down_list),
         })
 
-    # 5. 中文仪表盘包有新版
+    # 5. 仪表盘包有新版（多包逐个判断；顶层镜像只是最近包，不能只看顶层漏报其它包）
     cn = snap.get("cn_dashboards") if isinstance(snap.get("cn_dashboards"), dict) else {}
-    cn_has_update = bool(cn.get("has_update"))
-    cn_cur = str(cn.get("installed_version") or "")
-    cn_latest = str(cn.get("latest_version") or "")
-    if not cn_has_update and cn_latest and cn_cur and cn_cur != cn_latest:
-        cn_has_update = True
-    if cn_has_update and cn_latest:
+    cn_packs = []
+    pkgs = cn.get("packages") if isinstance(cn.get("packages"), dict) else {}
+    for pk in pkgs.values():
+        if isinstance(pk, dict) and pk.get("installed") is True:
+            cn_packs.append(pk)
+    if not cn_packs and cn.get("installed"):
+        cn_packs = [cn]  # 旧单包状态兼容
+    updating = []
+    for pk in cn_packs:
+        cur = str(pk.get("installed_version") or "")
+        latest = str(pk.get("latest_version") or "")
+        has = bool(pk.get("has_update"))
+        if not has and latest and cur and cur != latest and not cur.startswith(("local:", "offline:")):
+            has = True
+        if has and latest:
+            updating.append((str(pk.get("repo") or "仪表盘包"), cur, latest))
+    updating.sort()
+    if updating:
+        detail = "；".join(
+            f"{repo} 最新 {latest}（当前 {cur or '未导入'}）" for repo, cur, latest in updating)
         alerts.append({
             "code": "cn_dashboards_update",
             "severity": "info",
             "source": "cn_dashboards",
             "tab": "settings",
-            "title": "中文仪表盘包发现新版本",
-            "detail": f"最新 {cn_latest}（当前 {cn_cur or '未导入'}），可在「系统设置」一键更新",
-            "key_detail": cn_latest,
+            "title": "仪表盘包发现新版本",
+            "detail": detail + "，可在「系统设置」一键更新",
+            "key_detail": ",".join(f"{repo}@{latest}" for repo, _cur, latest in updating),
         })
 
     # 6. 敏感配置 600 权限异常（安全模块 信号）

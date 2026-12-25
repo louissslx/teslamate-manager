@@ -7,7 +7,7 @@
 #    - 源列表从可配文件读取（默认优先 /etc/teslamate-onekey/registries.conf，其次同目录 registries.conf），不写死第三方域名
 #    - 一级探测：GET <url>/v2/，200/401 算连通；严格区分 429 限流 / 5xx / 000(超时不可达) / 其它 HTTP 错误
 #    - 二级探测：对一级连通且最快的 Top N（默认 2）源做 manifest HEAD 轻探
-#    - 单源超时：默认 --connect-timeout 2 -m 3；默认并发上限 4（防止低配软路由抖动）
+#    - 单源超时：默认 --connect-timeout 10 -m 20（经代理建 TLS 连接慢，短超时会误判）；默认并发上限 4
 #    - 结果按可用性与耗时升序输出 JSON
 # 2. NTP/时钟体检（--check-ntp）：
 #    - 按 chronyc -> timedatectl -> ntpq 顺序检测同步状态与时钟偏差
@@ -23,10 +23,11 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 MODE="check"
 REG_CONFIG=""
 PROBE_IMAGE="${TM_PROBE_IMAGE:-teslamate/teslamate:4.5.0}"
-CONNECT_TIMEOUT="2"
-MAX_TIME="3"
+CONNECT_TIMEOUT="10"
+MAX_TIME="20"
 CONCURRENCY="4"
 TOP_K="2"
+RETRIES="3"
 NTP_WARN_SEC="30"
 NTP_CRIT_SEC="120"
 JSON_OUTPUT=1
@@ -53,6 +54,7 @@ while [ $# -gt 0 ]; do
         --max-time) [ $# -ge 2 ] || emit_err "缺少 --max-time 参数值"; MAX_TIME="$2"; shift 2 ;;
         --concurrency) [ $# -ge 2 ] || emit_err "缺少 --concurrency 参数值"; CONCURRENCY="$2"; shift 2 ;;
         --top-k) [ $# -ge 2 ] || emit_err "缺少 --top-k 参数值"; TOP_K="$2"; shift 2 ;;
+        --retries) [ $# -ge 2 ] || emit_err "缺少 --retries 参数值"; RETRIES="$2"; shift 2 ;;
         --ntp-warn-sec) [ $# -ge 2 ] || emit_err "缺少 --ntp-warn-sec 参数值"; NTP_WARN_SEC="$2"; shift 2 ;;
         --ntp-crit-sec) [ $# -ge 2 ] || emit_err "缺少 --ntp-crit-sec 参数值"; NTP_CRIT_SEC="$2"; shift 2 ;;
         --json) JSON_OUTPUT=1; shift ;;
@@ -73,6 +75,11 @@ tm_validate_positive_int "$CONNECT_TIMEOUT" || emit_err "--connect-timeout 必�
 tm_validate_positive_int "$MAX_TIME" || emit_err "--max-time 必须为正整数"
 tm_validate_positive_int "$CONCURRENCY" || emit_err "--concurrency 必须为正整数"
 tm_validate_positive_int "$TOP_K" || emit_err "--top-k 必须为正整数"
+tm_validate_positive_int "$RETRIES" || emit_err "--retries 必须为正整数"
+# 重试上限：每轮最长约20秒+轮间等待，超过5轮只会长时间占住页面任务
+if [ "$RETRIES" -lt 1 ] || [ "$RETRIES" -gt 5 ]; then
+    emit_err "--retries 必须在 1-5 之间（默认 3）"
+fi
 tm_validate_positive_int "$NTP_WARN_SEC" || emit_err "--ntp-warn-sec 必须为正整数"
 tm_validate_positive_int "$NTP_CRIT_SEC" || emit_err "--ntp-crit-sec 必须为正整数"
 
@@ -210,6 +217,62 @@ PYEOF
     exit 0
 }
 
+
+# 失败重试包装器：测活全灭时自动重试（共 RETRIES 轮，轮间等待约 5 秒/15 秒）。
+# 背景：软路由经代理连镜像源建 TLS 连接可达 4 秒以上，首轮慢/抖动不应直接判死。
+if [ "$MODE" != "ntp" ] && [ "${TM_REGCHK_INNER:-0}" != "1" ] && [ "$RETRIES" -gt 1 ]; then
+    attempt=1
+    last_out=""
+    last_rc=1
+    inner_err_file="$(mktemp "${TMPDIR:-/tmp}/tm_regchk_err.XXXXXX" 2>/dev/null)" || inner_err_file=""
+    while [ "$attempt" -le "$RETRIES" ]; do
+        # 按已解析参数逐项带引号重调用（路径含空格不丢不拆，不用 $* 拼串）
+        # 内层 stderr 落临时文件后脱敏透传，关键行不丢；stdout 只收结果
+        if [ "$MODE" = "best_url" ]; then
+            set -- --best-url
+        else
+            set -- --check --json
+        fi
+        set -- "$@" --probe-image "$PROBE_IMAGE" \
+            --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+            --concurrency "$CONCURRENCY" --top-k "$TOP_K" --retries "$RETRIES"
+        [ -n "$REG_CONFIG" ] && set -- "$@" --config "$REG_CONFIG"
+        if [ -n "$inner_err_file" ]; then
+            last_out="$(TM_REGCHK_INNER=1 sh "$0" "$@" 2>"$inner_err_file")" && last_rc=0 || last_rc=$?
+            if [ -s "$inner_err_file" ]; then
+                tm_sanitize_stream < "$inner_err_file" >&2 || true
+            fi
+        else
+            # 临时文件建不了时 stderr 直接透传，stdout 仍只收结果
+            last_out="$(TM_REGCHK_INNER=1 sh "$0" "$@")" && last_rc=0 || last_rc=$?
+        fi
+        if [ "$MODE" = "best_url" ]; then
+            [ "$last_rc" -eq 0 ] && [ -n "$last_out" ] && { [ -n "$inner_err_file" ] && rm -f "$inner_err_file"; printf '%s\n' "$last_out"; exit 0; }
+        else
+            case "$last_out" in
+                *'"best_url": "'*'"'*)
+                    best_found="$(printf '%s' "$last_out" | sed -n 's/.*"best_url": "\([^"]*\)".*/\1/p' | head -n 1)"
+                    [ -n "$best_found" ] && { [ -n "$inner_err_file" ] && rm -f "$inner_err_file"; printf '%s\n' "$last_out"; exit 0; }
+                    ;;
+            esac
+        fi
+        # 本地致命错误（配置缺失/curl 缺失等 emit_err 的 {"ok":false）重试也不会好，不白等两轮；
+        # 正常测活结果是 "ok": true（带空格），全灭也走重试，不会被这条误伤。
+        case "$last_out" in
+            *'{"ok":false'*) break ;;
+        esac
+        if [ "$attempt" -lt "$RETRIES" ]; then
+            if [ "$attempt" -eq 1 ]; then wait_sec=5; else wait_sec=15; fi
+            printf '[STEP] 镜像源测活第 %s 轮未发现可用源，%s 秒后自动重试（共 %s 轮）...\n' "$attempt" "$wait_sec" "$RETRIES" >&2
+            sleep "$wait_sec"
+        fi
+        attempt=$((attempt + 1))
+    done
+    [ -n "$inner_err_file" ] && rm -f "$inner_err_file"
+    [ -n "$last_out" ] && printf '%s\n' "$last_out"
+    exit "$last_rc"
+fi
+
 if [ "$MODE" = "ntp" ]; then
     run_ntp_check
 fi
@@ -298,8 +361,9 @@ probe_v2() {
     p_type="$4"
     out_file="${TMP_DIR}/l1_${p_idx}.tsv"
 
+    # curl 失败时 -w 仍会输出 000 与耗时，不能再拼一段 000 0（会把耗时粘连成假数）
     raw="$(curl -sS -o /dev/null --connect-timeout "$CONNECT_TIMEOUT" -m "$MAX_TIME" \
-        -w '%{http_code} %{time_total}' "${p_url}/v2/" 2>/dev/null || printf '000 0')"
+        -w '%{http_code} %{time_total}' "${p_url}/v2/" 2>/dev/null || true)"
     code="$(printf '%s' "$raw" | awk '{print $1}')"
     tsec="$(printf '%s' "$raw" | awk '{print $2}')"
     [ -n "$code" ] || code="000"
@@ -355,7 +419,7 @@ probe_manifest() {
     m_target="${m_url}/v2/${PROBE_REPO}/manifests/${PROBE_REF}"
     raw="$(curl -sS -I -o /dev/null --connect-timeout "$CONNECT_TIMEOUT" -m "$MAX_TIME" \
         -H "Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json" \
-        -w '%{http_code} %{time_total}' "$m_target" 2>/dev/null || printf '000 0')"
+        -w '%{http_code} %{time_total}' "$m_target" 2>/dev/null || true)"
     code="$(printf '%s' "$raw" | awk '{print $1}')"
     tsec="$(printf '%s' "$raw" | awk '{print $2}')"
     [ -n "$code" ] || code="000"
@@ -403,7 +467,7 @@ def classify(code):
     if len(code) == 3 and code.isdigit() and 500 <= int(code) <= 599:
         return "server_error", False, f"源站服务端错误（HTTP {code}）"
     if code in ("000", "", "0"):
-        return "unreachable", False, "不可达或超时（HTTP 000）"
+        return "unreachable", False, "连接超时或不可达：源可能太慢（经代理建连接慢）或网络不通，已自动重试多轮仍未通"
     return "http_error", False, f"异常响应（HTTP {code}）"
 
 l2_map = {}

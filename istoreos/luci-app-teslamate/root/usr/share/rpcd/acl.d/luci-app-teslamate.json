@@ -31,10 +31,14 @@
           "alert_config_get",
           "wizard_status",
           "offsite_status",
-          "offsite_config_get"
+          "offsite_config_get",
+          "self_update_check",
+          "cn_dashboards_preview"
         ]
       },
-      "uci": [ "teslamate" ]
+      "uci": [
+        "teslamate"
+      ]
     },
     "write": {
       "ubus": {
@@ -58,7 +62,9 @@
           "alert_test",
           "wizard_step",
           "wizard_rollback",
-          "offsite_upload"
+          "offsite_upload",
+          "run_self_update",
+          "cn_dashboards_uninstall"
         ]
       }
     }

@@ -491,7 +491,7 @@ verify_package_file() {
 # 包安装、缓存刷新与 verify-install.sh 自检
 # ==============================================================================
 reload_luci_and_rpcd() {
-    rm -rf "${ROOTFS}/tmp/luci-indexcache" "${ROOTFS}/tmp/luci-modulecache"/* 2>/dev/null || true
+    rm -rf "${ROOTFS}/tmp/luci-indexcache" "${ROOTFS}/tmp/luci-indexcache."* "${ROOTFS}/tmp/luci-modulecache"/* "${ROOTFS}/tmp/luci-modulecache."* 2>/dev/null || true
     if [ -z "$ROOTFS" ] && [ -x /etc/init.d/rpcd ]; then
         /etc/init.d/rpcd restart || true
     fi
@@ -531,7 +531,7 @@ install_pkg_with_mgr() {
     run_post_install_verify
 
     printf '\n[OK] 安装完成！（包管理器: %s）\n' "$PKG_MGR"
-    printf '  1. 刷新 OpenWrt / iStoreOS 网页，在「服务 -> TeslaMate」即可打开运维面板。\n'
+    printf '  1. 打开 OpenWrt / iStoreOS「服务 -> TeslaMate」即是新版页面（页面地址带构建号，不用强制刷新）。\n'
     printf '  2. 本次安装未改动任何现有 Docker 容器、数据卷或已有用户配置。\n'
 }
 
@@ -654,7 +654,7 @@ do_install_offline_source() {
         check-update.sh fakeip-check.sh grafana-password.sh token-status.sh \
         upgrade.sh rollback.sh cn-dashboards.sh bundle.sh port-change.sh \
         diag-bundle.sh docker-disk.sh alert-engine.sh alert-hook.sh tm-cli.sh \
-        registry-check.sh wizard.sh offsite-backup.sh; do
+        registry-check.sh wizard.sh offsite-backup.sh self-update.sh; do
         cp "${common_src}/${s}" "${INSTALL_ROOT}/common/${s}"
     done
     cp "${verify_src}" "${INSTALL_ROOT}/istoreos/verify-install.sh"
@@ -708,6 +708,7 @@ do_install_offline_source() {
         "${INSTALL_ROOT}/common/registry-check.sh" \
         "${INSTALL_ROOT}/common/wizard.sh" \
         "${INSTALL_ROOT}/common/offsite-backup.sh" \
+        "${INSTALL_ROOT}/common/self-update.sh" \
         "${INSTALL_ROOT}/istoreos/verify-install.sh" \
         "${INSTALL_ROOT}/common/zh-pack/apply-zh.sh" \
         "${INSTALL_ROOT}/common/locales/check-locales.sh"
@@ -726,9 +727,27 @@ do_install_offline_source() {
     cp "${luci_src}/root/www/cgi-bin/teslamate-transfer" "${ROOTFS}/www/cgi-bin/teslamate-transfer"
     chmod 755 "${ROOTFS}/www/cgi-bin/teslamate-transfer"
 
-    cp "${luci_src}/root/usr/share/luci/menu.d/luci-app-teslamate.json" "${ROOTFS}/usr/share/luci/menu.d/luci-app-teslamate.json"
     cp "${luci_src}/root/usr/share/rpcd/acl.d/luci-app-teslamate.json" "${ROOTFS}/usr/share/rpcd/acl.d/luci-app-teslamate.json"
-    cp "${luci_src}/htdocs/luci-static/resources/view/teslamate/overview.js" "${ROOTFS}/www/luci-static/resources/view/teslamate/overview.js"
+    # 缓存失效：view 文件名与 menu 路径带页面构建号，浏览器从未缓存过新 URL，
+    # 更新后直接打开即新版，不用强制刷新。构建号取 common/lib.sh TM_PAGE_BUILD。
+    page_build="$(sed -n 's/^TM_PAGE_BUILD="\([^"]*\)".*/\1/p' "${common_src}/lib.sh" | head -1)"
+    # 构建号只许 [A-Za-z0-9_-]：LuCI require 把类名里的 . 换成 /，带点会拼错 URL 白屏，
+    # 非法构建号直接拒绝安装，不许降级成固定名掩盖问题
+    case "$page_build" in
+        ""|*[!A-Za-z0-9_-]*)
+            die "页面构建号非法（只许字母/数字/连字符/下划线，禁止带点）: '${page_build}'，请核对 common/lib.sh TM_PAGE_BUILD"
+            ;;
+    esac
+    js_build="$(sed -n "s/.*TM_PAGE_BUILD_JS = '\([^']*\)'.*/\1/p" "${luci_src}/htdocs/luci-static/resources/view/teslamate/overview-v012.js" | head -1)"
+    if [ "$js_build" != "$page_build" ]; then
+        die "页面构建号不一致：lib.sh=${page_build}，前端 JS=${js_build:-未知}，同步后再装（不一致会让旧页面提示条永远刷不掉）"
+    fi
+    view_name="overview-${page_build}"
+    rm -f "${ROOTFS}/www/luci-static/resources/view/teslamate"/overview*.js
+    cp "${luci_src}/htdocs/luci-static/resources/view/teslamate/overview-v012.js" "${ROOTFS}/www/luci-static/resources/view/teslamate/${view_name}.js"
+    sed "s#teslamate/overview-[A-Za-z0-9._-]*#teslamate/${view_name}#" \
+        "${luci_src}/root/usr/share/luci/menu.d/luci-app-teslamate.json" \
+        > "${ROOTFS}/usr/share/luci/menu.d/luci-app-teslamate.json"
     # 同步双语唯一真源 common/locales/{zh,en}.json 到 LuCI 静态目录供前端 fetch 加载
     cp "${common_src}/locales/zh.json" "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/zh.json"
     cp "${common_src}/locales/en.json" "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/en.json"
@@ -737,7 +756,7 @@ do_install_offline_source() {
     chmod 644 \
         "${ROOTFS}/usr/share/luci/menu.d/luci-app-teslamate.json" \
         "${ROOTFS}/usr/share/rpcd/acl.d/luci-app-teslamate.json" \
-        "${ROOTFS}/www/luci-static/resources/view/teslamate/overview.js" \
+        "${ROOTFS}/www/luci-static/resources/view/teslamate/${view_name}.js" \
         "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/zh.json" \
         "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/en.json"
     chmod 755 \
@@ -764,7 +783,7 @@ do_install_offline_source() {
     run_post_install_verify
 
     printf '\n[OK] 离线源码安装完成！\n'
-    printf '  1. 刷新 OpenWrt / iStoreOS 网页，在「服务 -> TeslaMate」即可打开运维面板。\n'
+    printf '  1. 打开 OpenWrt / iStoreOS「服务 -> TeslaMate」即是新版页面（页面地址带构建号，不用强制刷新）。\n'
     printf '  2. 如需启用仪表盘汉化，请在 %s/grafana.env (chmod 600) 中写入 GRAFANA_URL 和 GRAFANA_TOKEN。\n' "$CONFIG_DIR"
     printf '  3. 本次安装未改动任何现有 Docker 容器或数据卷。\n'
 }
@@ -840,7 +859,7 @@ do_uninstall() {
     rm -f "${ROOTFS}/www/cgi-bin/teslamate-transfer"
     rm -f "${ROOTFS}/usr/share/luci/menu.d/luci-app-teslamate.json"
     rm -f "${ROOTFS}/usr/share/rpcd/acl.d/luci-app-teslamate.json"
-    rm -f "${ROOTFS}/www/luci-static/resources/view/teslamate/overview.js"
+    rm -f "${ROOTFS}/www/luci-static/resources/view/teslamate"/overview*.js
     rm -f "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/zh.json" \
           "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/en.json"
     rmdir "${ROOTFS}/www/luci-static/resources/view/teslamate/locales" 2>/dev/null || true

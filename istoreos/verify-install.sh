@@ -187,7 +187,31 @@ check() { # 路径 应有权限
 }
 
 # LuCI 静态文件、菜单、ACL、RPCD、CGI、UCI
-check "${ROOTFS}/www/luci-static/resources/view/teslamate/overview.js" 644
+# view 文件名带页面构建号（缓存失效），按 menu 路径核对实际文件
+view_path="$(sed -n 's/.*"path": *"teslamate\/\(overview-[A-Za-z0-9._-]*\)".*/\1/p' "${ROOTFS}/usr/share/luci/menu.d/luci-app-teslamate.json" 2>/dev/null | head -1)"
+if [ -n "$view_path" ]; then
+    check "${ROOTFS}/www/luci-static/resources/view/teslamate/${view_path}.js" 644
+else
+    printf '[FAIL] menu 未指向带构建号的 view 文件\n'
+    fail=1
+fi
+# menu 路径必须与 lib.sh 构建号一致，且构建号不许带点
+# （LuCI require 把 . 换成 /，带点路径会请求子目录 URL 导致白屏）
+page_build="$(sed -n 's/^TM_PAGE_BUILD="\([^"]*\)".*/\1/p' "${ROOTFS}/usr/share/teslamate-onekey/common/lib.sh" 2>/dev/null | head -1)"
+case "$page_build" in
+    ""|*[!A-Za-z0-9_-]*)
+        printf '[FAIL] 页面构建号非法或缺失: %s（只许字母/数字/连字符/下划线，禁止带点）\n' "${page_build:-<空>}"
+        fail=1
+        ;;
+    *)
+        if [ "$view_path" != "overview-${page_build}" ]; then
+            printf '[FAIL] menu view 路径 %s 与构建号 overview-%s 不一致（缓存失效改名未生效）\n' "${view_path:-<空>}" "$page_build"
+            fail=1
+        else
+            printf '[OK] menu view 路径与页面构建号一致: %s\n' "$view_path"
+        fi
+        ;;
+esac
 check "${ROOTFS}/www/luci-static/resources/view/teslamate" 755
 check "${ROOTFS}/www/luci-static/resources/view/teslamate/locales" 755
 check "${ROOTFS}/www/luci-static/resources/view/teslamate/locales/zh.json" 644
@@ -226,6 +250,7 @@ check "${ROOTFS}/usr/share/teslamate-onekey/common/tm-cli.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/registry-check.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/wizard.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/offsite-backup.sh" 755
+check "${ROOTFS}/usr/share/teslamate-onekey/common/self-update.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/istoreos/verify-install.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/zh-pack/apply-zh.sh" 755
 check "${ROOTFS}/usr/share/teslamate-onekey/common/locales/check-locales.sh" 755

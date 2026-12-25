@@ -21,6 +21,8 @@ VERIFY_SCRIPT="${VERIFY_SCRIPT:-/usr/share/teslamate-onekey/istoreos/verify-inst
 LOG_LINES=120
 JSON_OUTPUT=0
 WORK_DIR=""
+# 打包/摘要共用的脱敏二次复核正则（两处必须一致，改这里一处即可）
+LEAK_RE='(glsa_[A-Za-z0-9_-]{12,}|qts-[A-Za-z0-9._-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(AKIA|ASIA)[0-9A-Z]{16}|SEC[0-9a-fA-F]{24,}|api\.telegram\.org/bot[0-9]{6,15}:[A-Za-z0-9_-]{20,})'
 
 cleanup() {
     [ -n "$WORK_DIR" ] && [ -d "$WORK_DIR" ] && rm -rf "$WORK_DIR" 2>/dev/null || true
@@ -168,7 +170,7 @@ EOF
     fi
 
     # 8. 打包前脱敏二次复核（确认无明显明文凭据残留）
-    leak_hits="$(grep -rnE '(glsa_[A-Za-z0-9_-]{12,}|qts-[A-Za-z0-9._-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})' "$stage" 2>/dev/null || true)"
+    leak_hits="$(grep -rnE "$LEAK_RE" "$stage" 2>/dev/null || true)"
     if [ -n "$leak_hits" ]; then
         emit_err "安全拦截：脱敏复核检测到疑似残留令牌特征，已中止打包"
     fi
@@ -284,7 +286,7 @@ ${c_errs}
     sanitized="$(printf '%s\n' "$raw_summary" | tm_sanitize_stream)"
 
     # 二次脱敏复核：拦截任何残留令牌/密钥特征
-    leak_hits="$(printf '%s\n' "$sanitized" | grep -E '(glsa_[A-Za-z0-9_-]{12,}|qts-[A-Za-z0-9._-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(AKIA|ASIA)[0-9A-Z]{16}|SEC[0-9a-fA-F]{24,}|api\.telegram\.org/bot[0-9]{6,15}:[A-Za-z0-9_-]{20,})' 2>/dev/null || true)"
+    leak_hits="$(printf '%s\n' "$sanitized" | grep -E "$LEAK_RE" 2>/dev/null || true)"
     if [ -n "$leak_hits" ]; then
         emit_err "安全拦截：脱敏摘要复核检测到疑似残留凭据特征，已中止输出"
     fi

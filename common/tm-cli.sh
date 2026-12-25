@@ -9,7 +9,7 @@
 
 set -eu
 
-TM_CLI_VERSION="0.1.1"
+TM_CLI_VERSION="" # 取 lib.sh 的 TM_TOOL_VERSION（单一来源，见下方 source 后赋值）
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 DEFAULT_INSTALL_DIR="$(CDPATH= cd -- "${SCRIPT_DIR}/.." 2>/dev/null && pwd || printf '%s' "$SCRIPT_DIR")"
@@ -29,6 +29,11 @@ TM_I18N_BACKEND="${TM_I18N_BACKEND:-auto}"
 if [ -f "${TM_COMMON_DIR}/lib.sh" ]; then
     # shellcheck source=lib.sh
     . "${TM_COMMON_DIR}/lib.sh"
+    TM_CLI_VERSION="${TM_TOOL_VERSION:-}"
+    if [ -z "$TM_CLI_VERSION" ]; then
+        printf '[ERROR] lib.sh 未提供 TM_TOOL_VERSION，版本未知，已中止\n' >&2
+        exit 1
+    fi
 else
     printf '[ERROR] 缺少公共地基库: %s/lib.sh\n' "$TM_COMMON_DIR" >&2
     exit 1
@@ -192,10 +197,14 @@ require_script() {
 }
 
 # 统一执行或演练底层 common 脚本（传递显式环境变量）
+# TM_INSTALL_DIR 必须透传：self-update 靠它把 CLI 包覆盖回本安装目录，
+# 不透传会装到默认目录造成假成功。备份根同理，落到数据目录下 self-update/。
 run_common_cmd() {
+    _rcc_self_update_backup="${TM_SELF_UPDATE_BACKUP_DIR:-${TM_DATA_DIR}/self-update}"
     if [ "$TM_DRY_RUN" = "1" ]; then
         printf '%s\n' "$(t cli.msg.dry_run)"
-        printf '  ONEKEY_CONFIG=%s BACKUP_DIR=%s COMPOSE_DIR=%s ' "$TM_CONFIG_FILE" "$TM_DATA_DIR" "$TM_COMPOSE_DIR"
+        printf '  ONEKEY_CONFIG=%s BACKUP_DIR=%s COMPOSE_DIR=%s TM_INSTALL_DIR=%s TM_SELF_UPDATE_BACKUP_DIR=%s ' \
+            "$TM_CONFIG_FILE" "$TM_DATA_DIR" "$TM_COMPOSE_DIR" "$TM_INSTALL_DIR" "$_rcc_self_update_backup"
         printf '%s ' "$@"
         printf '\n'
         return 0
@@ -205,6 +214,8 @@ run_common_cmd() {
     GRAFANA_ENV_FILE="$TM_GRAFANA_ENV" \
     BACKUP_DIR="$TM_DATA_DIR" \
     COMPOSE_DIR="$TM_COMPOSE_DIR" \
+    TM_INSTALL_DIR="$TM_INSTALL_DIR" \
+    TM_SELF_UPDATE_BACKUP_DIR="$_rcc_self_update_backup" \
     "$@"
 }
 
@@ -352,7 +363,7 @@ cmd_restore() {
         return 1
     fi
     confirm_destructive "RESTORE" "$confirm_tok" || return 1
-    run_common_cmd sh "$(require_script restore.sh)" --config "$TM_CONFIG_FILE" --backup-file "${TM_DATA_DIR}/${dump_file}"
+    run_common_cmd sh "$(require_script restore.sh)" --config "$TM_CONFIG_FILE" --file "${TM_DATA_DIR}/${dump_file}"
 }
 
 cmd_export() {
@@ -380,7 +391,7 @@ cmd_export() {
     fi
     printf '[INFO] %s\n' "$(t cli.msg.secret_notice)"
     if [ -n "$out_file" ]; then
-        run_common_cmd sh "$(require_script bundle.sh)" --export --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR" --output "${TM_DATA_DIR}/${out_file}"
+        run_common_cmd sh "$(require_script bundle.sh)" --export --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR" --output "$out_file"
     else
         run_common_cmd sh "$(require_script bundle.sh)" --export --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR"
     fi
@@ -418,7 +429,7 @@ cmd_import() {
     fi
     printf '[INFO] %s\n' "$(t cli.msg.secret_notice)"
     confirm_destructive "IMPORT" "$confirm_tok" || return 1
-    run_common_cmd sh "$(require_script bundle.sh)" --import --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR" --file "${TM_DATA_DIR}/${in_file}"
+    run_common_cmd sh "$(require_script bundle.sh)" --import --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR" --file "$in_file" --confirm-import YES --confirm-bundle "$in_file"
 }
 
 cmd_ports() {
@@ -465,7 +476,8 @@ cmd_ports() {
         printf '[ERROR] Invalid port range or duplicate ports: tm=%s gf=%s\n' "$tm_port" "$gf_port" >&2
         return 1
     fi
-    run_common_cmd sh "$(require_script port-change.sh)" --set --tm-port "$tm_port" --gf-port "$gf_port" --confirm-port "${tm_port}:${gf_port}" --config "$TM_CONFIG_FILE"
+    confirm_destructive "YES" "" || return 1
+    run_common_cmd sh "$(require_script port-change.sh)" --apply --teslamate-port "$tm_port" --grafana-port "$gf_port" --confirm-port YES --config "$TM_CONFIG_FILE"
 }
 
 cmd_password() {
@@ -504,45 +516,94 @@ cmd_upgrade() {
             run_common_cmd sh "$(require_script check-update.sh)" --json
             ;;
         rollback)
-            confirm_destructive "ROLLBACK" "" || return 1
-            run_common_cmd sh "$(require_script rollback.sh)" --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR"
+            # rollback.sh 不认 --config，且真执行要 --confirm-rollback YES +
+            # --confirm-backup <备份文件名>：先 dry-run 只读核对拿到目标备份名，
+            # 让用户原样输入该文件名二次确认，再真执行。--dry-run 时只演练。
+            if [ "$TM_DRY_RUN" = "1" ]; then
+                run_common_cmd sh "$(require_script rollback.sh)" --backup-dir "$TM_DATA_DIR" --dry-run
+                return $?
+            fi
+            _rb_script="$(require_script rollback.sh)" || return 1
+            if _rb_dry="$(run_common_cmd sh "$_rb_script" --backup-dir "$TM_DATA_DIR" --dry-run --json)"; then
+                _rb_rc=0
+            else
+                _rb_rc=$?
+            fi
+            if [ "$_rb_rc" -ne 0 ]; then
+                printf '%s\n' "$_rb_dry" >&2
+                return "$_rb_rc"
+            fi
+            _rb_backup="$(printf '%s' "$_rb_dry" | sed -n 's/.*"backup_file"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+            _rb_bname="$(basename -- "$_rb_backup")"
+            if [ -z "$_rb_bname" ] || [ "$_rb_bname" = "." ]; then
+                printf '[ERROR] 双回滚演练未返回目标备份文件名，已中止\n' >&2
+                return 1
+            fi
+            printf '%s\n' "$_rb_dry"
+            confirm_destructive "$_rb_bname" "" || return 1
+            run_common_cmd sh "$_rb_script" --backup-dir "$TM_DATA_DIR" \
+                --confirm-rollback YES --confirm-backup "$_rb_bname"
             ;;
         upgrade)
-            run_common_cmd sh "$(require_script upgrade.sh)" --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR"
+            confirm_destructive "YES" "" || return 1
+            run_common_cmd sh "$(require_script upgrade.sh)" --config "$TM_CONFIG_FILE" --backup-dir "$TM_DATA_DIR" --confirm-upgrade YES
             ;;
     esac
 }
 
 cmd_dashboards() {
+    # 仪表盘包管理与 LuCI 共用 common/cn-dashboards.sh 核心，三壳不各写一份。
+    # 用法: tm-cli dashboards [apply-zh|status|check|preview|import|verify|uninstall]
+    #        [--repo owner/repo] [--source-dir DIR] [--auto-zh 1|0] [--overwrite-conflicts 1]
     mode="apply-zh"
     if [ $# -gt 0 ]; then
         case "$1" in
-            apply-zh|cn-pack) mode="$1"; shift ;;
+            apply-zh|status|check|preview|import|verify|uninstall|cn-pack) mode="$1"; shift ;;
             -h|--help)
-                printf 'Usage: tm-cli dashboards [apply-zh | cn-pack] [--dry-run]\n'
-                printf '  Delegates to common/zh-pack/apply-zh.sh or common/cn-dashboards.sh.\n'
+                printf 'Usage: tm-cli dashboards [apply-zh|status|check|preview|import|verify|uninstall] [--repo owner/repo] [--source-dir DIR] [--auto-zh 1|0] [--overwrite-conflicts 1]\n'
+                printf '  Presets: wjsall/teslamate-chinese-dashboards (中文), jheredianet/Teslamate-CustomGrafanaDashboards (English), teslamate-org/teslamate (official)\n'
                 return 0
                 ;;
         esac
     fi
-    while [ $# -gt 0 ]; do
+    [ "$mode" = "cn-pack" ] && mode="status"
+    if [ "$mode" = "apply-zh" ]; then
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                -n|--dry-run) TM_DRY_RUN=1; shift ;;
+                *) printf '[ERROR] %s: %s\n' "$(t cli.msg.unknown_cmd)" "$1" >&2; return 1 ;;
+            esac
+        done
+        run_common_cmd sh "$(require_script zh-pack/apply-zh.sh)"
+        return $?
+    fi
+    # 子命令后也认 -n/--dry-run 与 -h/--help（与其余子命令一致），不透传给核心脚本报错
+    _dash_n=$#
+    while [ "$_dash_n" -gt 0 ]; do
+        _dash_n=$((_dash_n - 1))
         case "$1" in
+            -n|--dry-run) TM_DRY_RUN=1; shift ;;
             -h|--help)
-                printf 'Usage: tm-cli dashboards [apply-zh | cn-pack] [--dry-run]\n'
+                printf 'Usage: tm-cli dashboards [apply-zh|status|check|preview|import|verify|uninstall] [--repo owner/repo] [--source-dir DIR] [--auto-zh 1|0] [--overwrite-conflicts 1]\n'
                 return 0
                 ;;
-            -n|--dry-run) TM_DRY_RUN=1; shift ;;
-            *) printf '[ERROR] %s: %s\n' "$(t cli.msg.unknown_cmd)" "$1" >&2; return 1 ;;
+            *) set -- "$@" "$1"; shift ;;
         esac
     done
     case "$mode" in
-        apply-zh)
-            run_common_cmd sh "$(require_script zh-pack/apply-zh.sh)"
-            ;;
-        cn-pack)
-            run_common_cmd sh "$(require_script cn-dashboards.sh)" --status --json
-            ;;
+        status) mode="--status" ;;
+        check) mode="--check-update" ;;
+        preview) mode="--preview" ;;
+        import) mode="--import" ;;
+        verify) mode="--verify-reimport" ;;
+        uninstall) mode="--uninstall" ;;
     esac
+    # 状态文件与 grafana.env 跟 CLI 配置目录走（NAS 上 /etc 可能不可写或非配置位）；
+    # 默认值放用户参数之前，用户显式 --state-file/--grafana-env 后出现者覆盖。
+    run_common_cmd sh "$(require_script cn-dashboards.sh)" "$mode" \
+        --grafana-env "$TM_GRAFANA_ENV" \
+        --state-file "${TM_CONFIG_DIR}/cn-dashboards-state.json" \
+        "$@" --json
 }
 
 cmd_diag() {
@@ -653,6 +714,88 @@ cmd_offsite() {
     esac
 }
 
+# 工具自更新：默认只查；apply 必须多重确认（输 YES），绝不静默更新。
+# --interactive（菜单15）：先查，查到新版可直接确认安装，名实相符。
+TM_SELF_UPDATE_INSTALLED=0
+cmd_self_update() {
+    mode="check"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -h|--help)
+                printf 'Usage: tm-cli self-update [--check | --apply | --interactive]\n'
+                printf '  Check/update TeslaMate Manager itself (manual confirm required).\n'
+                return 0 ;;
+            --check) mode="check"; shift ;;
+            --apply) mode="apply"; shift ;;
+            --interactive) mode="interactive"; shift ;;
+            *) printf '[ERROR] %s: %s\n' "$(t cli.msg.unknown_cmd)" "$1" >&2; return 1 ;;
+        esac
+    done
+    script="$(require_script self-update.sh)" || return 1
+    if [ "$mode" = "check" ]; then
+        if run_common_cmd sh "$script" --check --platform cli --current-version "$TM_CLI_VERSION"; then
+            return 0
+        else
+            return $?
+        fi
+    fi
+    if [ "$mode" = "interactive" ]; then
+        if [ "$TM_DRY_RUN" = "1" ]; then
+            run_common_cmd sh "$script" --check --platform cli --current-version "$TM_CLI_VERSION"
+            return 0
+        fi
+        if _su_out="$(run_common_cmd sh "$script" --check --json --platform cli --current-version "$TM_CLI_VERSION")"; then
+            _su_rc=0
+        else
+            _su_rc=$?
+        fi
+        _su_msg="$(printf '%s' "$_su_out" | sed -n 's/.*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+        _su_err="$(printf '%s' "$_su_out" | sed -n 's/.*"error"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+        _su_latest="$(printf '%s' "$_su_out" | sed -n 's/.*"latest_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+        if [ "$_su_rc" -ne 0 ]; then
+            if [ -n "$_su_err" ]; then
+                printf '[ERROR] %s\n' "$_su_err" >&2
+            elif [ -n "$_su_out" ]; then
+                printf '%s\n' "$_su_out" >&2
+            fi
+            return "$_su_rc"
+        fi
+        if [ -n "$_su_msg" ]; then
+            printf '%s\n' "$_su_msg"
+        elif [ -n "$_su_out" ]; then
+            printf '%s\n' "$_su_out"
+        fi
+        case "$_su_out" in
+            *'"update_available":true'*) : ;;
+            *) return 0 ;;
+        esac
+        if [ "$TM_LANG" = "en" ]; then
+            printf 'Install tool update %s now? Config and old files are backed up first; checksum must pass.\n' "${_su_latest:-}"
+        else
+            printf '现在安装工具新版 %s 吗？安装前会自动备份配置与旧文件，校验码对不上绝不装。\n' "${_su_latest:-}"
+        fi
+        confirm_destructive "YES" "" || return 1
+    else
+        confirm_destructive "YES" "" || return 1
+    fi
+    if run_common_cmd sh "$script" --apply --confirm YES --platform cli --current-version "$TM_CLI_VERSION"; then
+        TM_SELF_UPDATE_INSTALLED=1
+        if [ "$TM_LANG" = "en" ]; then
+            printf '[OK] Tool updated. Please restart tm-cli to use the new version.\n'
+        else
+            printf '[OK] 工具已更新，请重新运行 tm-cli 使用新版。\n'
+        fi
+        if [ "$mode" = "interactive" ]; then
+            # 回菜单后由菜单退出，避免继续用已被覆盖的旧 tm-cli 代码
+            return 0
+        fi
+        # 直接 apply：装完即退出，不再读已被覆盖的 tm-cli.sh 后半段
+        exit 0
+    else
+        return $?
+    fi
+}
+
 render_menu() {
     printf '\n==================================================\n'
     printf '  %s (v%s)\n' "$(t cli.app.title)" "$TM_CLI_VERSION"
@@ -673,6 +816,7 @@ render_menu() {
     printf ' 12) %s\n' "$(t cli.menu.opt_lang)"
     printf ' 13) %s\n' "$(t cli.menu.opt_wizard)"
     printf ' 14) %s\n' "$(t cli.menu.opt_offsite)"
+    printf ' 15) %s\n' "$(t cli.menu.opt_selfupdate)"
     printf '  0) %s\n' "$(t cli.menu.exit)"
     printf -- '--------------------------------------------------\n'
 }
@@ -722,6 +866,14 @@ cmd_menu() {
                 ;;
             13) cmd_wizard status || true ;;
             14) cmd_offsite status || true ;;
+            15)
+                TM_SELF_UPDATE_INSTALLED=0
+                cmd_self_update --interactive || true
+                if [ "$TM_SELF_UPDATE_INSTALLED" -eq 1 ]; then
+                    # tm-cli.sh 已被新版覆盖，退出菜单请用户重开，不继续跑旧代码
+                    return 0
+                fi
+                ;;
             *)
                 printf '[WARN] %s: %s\n' "$(t cli.menu.invalid)" "$choice" >&2
                 ;;
@@ -815,6 +967,7 @@ case "$SUBCMD" in
     diag) cmd_diag "$@" ;;
     wizard) cmd_wizard "$@" ;;
     offsite) cmd_offsite "$@" ;;
+    self-update) cmd_self_update "$@" ;;
     config) cmd_config "$@" ;;
     menu) cmd_menu "$@" ;;
     help) print_global_help ;;

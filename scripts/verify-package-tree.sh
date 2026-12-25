@@ -185,6 +185,26 @@ if [ -n "$CONFFILES_FILE" ]; then
     fi
 fi
 
+# 4. 页面构建号断言（LuCI 包才有 view JS；CLI 包只有 common，跳过）：
+# lib.sh TM_PAGE_BUILD 与前端 TM_PAGE_BUILD_JS 必须一致，且只许 [A-Za-z0-9_-]——
+# LuCI require 把类名里的 . 换成 /，带点构建号拼错 URL 白屏，不一致则旧页提示刷不掉。
+_pkg_lib="${ROOT_DIR}/usr/share/teslamate-onekey/common/lib.sh"
+_pkg_js="${ROOT_DIR}/www/luci-static/resources/view/teslamate/overview-v012.js"
+if [ -f "$_pkg_js" ] && [ -f "$_pkg_lib" ]; then
+    _lib_build="$(sed -n 's/^TM_PAGE_BUILD="\([^"]*\)".*/\1/p' "$_pkg_lib" | head -n 1)"
+    _js_build="$(sed -n "s/.*TM_PAGE_BUILD_JS = '\([^']*\)'.*/\1/p" "$_pkg_js" | head -n 1)"
+    case "$_lib_build" in
+        ""|*[!A-Za-z0-9_-]*)
+            printf '[FAIL] 页面构建号非法: %s（只许字母/数字/连字符/下划线，禁止带点）\n' "${_lib_build:-<空>}" >&2
+            FAIL=1
+            ;;
+    esac
+    if [ "$_lib_build" != "$_js_build" ]; then
+        printf '[FAIL] 页面构建号不一致: lib.sh=%s 前端=%s\n' "${_lib_build:-<空>}" "${_js_build:-<空>}" >&2
+        FAIL=1
+    fi
+fi
+
 if [ "$FAIL" -ne 0 ]; then
     printf '[FAIL] 包内容断言未通过（已检 %s 项）\n' "$CHECKED" >&2
     exit 1

@@ -10,7 +10,7 @@ JSON_OUTPUT=0
 DOMAINS="auth.tesla.cn auth.tesla.com owner-api.teslamotors.com"
 
 json_escape() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | tr '\n' ' '
+    printf '%s' "$1" | tr '\000-\010\013\014\016-\037\177' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g' | tr '\n' ' '
 }
 
 load_safe_env() {

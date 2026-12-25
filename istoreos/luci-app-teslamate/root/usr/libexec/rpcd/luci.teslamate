@@ -194,7 +194,9 @@ handle_status() {
 
     perm_audit_json="$(handle_perm_audit)"
 
-    printf '{"ok":true,"checked_at":"%s","lan_ip":"%s","teslamate_port":"%s","grafana_port":"%s","health_check":"%s","grafana_token_configured":%s,"perm_audit":%s,"containers":[%s,%s,%s,%s]}\n' \
+    printf '{"ok":true,"tool_version":"%s","page_build":"%s","checked_at":"%s","lan_ip":"%s","teslamate_port":"%s","grafana_port":"%s","health_check":"%s","grafana_token_configured":%s,"perm_audit":%s,"containers":[%s,%s,%s,%s]}\n' \
+        "$(json_escape "${TM_TOOL_VERSION:-}")" \
+        "$(json_escape "${TM_PAGE_BUILD:-}")" \
         "$checked_at" \
         "$(json_escape "${LAN_IP:-}")" \
         "$(json_escape "$TM_PORT")" \
@@ -254,6 +256,73 @@ handle_task_status() {
     input="$(cat)"
     tid="$(json_field "$input" task_id)"
     sh "${SCRIPTS_DIR}/task-runner.sh" --status "$tid" || true
+}
+
+# 两检查向后兼容：浏览器可能缓存旧菜单索引/旧前端，旧前端期望同步返回字段，
+# 新前端期望 task_id 轮询。启动异步任务后后端等待完成（上限 25 秒，ubus 默认
+# 超时约 30 秒，留启动与组装余量），把 result 字段合并到顶层并保留
+# task_id/state/result：旧前端直接渲染同步字段，新前端轮询已完成任务立刻拿结果。
+# 等待超时只返回 task_id + 可渲染提示，旧前端至少看到提示，不空白无反应。
+handle_check_compat() {
+    compat_type="$1"
+    shift
+    start_json="$(sh "${SCRIPTS_DIR}/task-runner.sh" --start "$compat_type" -- "$@" 2>/dev/null || true)"
+    compat_tid="$(json_field "$start_json" task_id)"
+    case "$compat_tid" in
+        ''|*[!a-z0-9_-]*)
+            printf '{"ok":false,"error":"检查任务启动失败，请稍后再点一次","message":"检查任务启动失败，请稍后再点一次","update_message":"检查任务启动失败，请稍后再点一次","current_version":"未知","latest_version":"未知","update_available":false}\n'
+            return 0
+            ;;
+    esac
+    wait_max="${TM_CHECK_WAIT_SECONDS:-25}"
+    case "$wait_max" in ''|*[!0-9]*) wait_max=25 ;; esac
+    [ "$wait_max" -gt 25 ] && wait_max=25
+    compat_state="running"
+    waited=0
+    while [ "$waited" -lt "$wait_max" ]; do
+        status_json="$(sh "${SCRIPTS_DIR}/task-runner.sh" --status "$compat_tid" 2>/dev/null || true)"
+        case "$status_json" in
+            *'"state":"success"'*) compat_state="success"; break ;;
+            *'"state":"failed"'*) compat_state="failed"; break ;;
+        esac
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if [ "$compat_state" = "running" ]; then
+        # 最后再查一次，恰好在等待上限内完成的不要误报超时
+        status_json="$(sh "${SCRIPTS_DIR}/task-runner.sh" --status "$compat_tid" 2>/dev/null || true)"
+        case "$status_json" in
+            *'"state":"success"'*) compat_state="success" ;;
+            *'"state":"failed"'*) compat_state="failed" ;;
+        esac
+    fi
+    if [ "$compat_state" = "running" ]; then
+        printf '{"ok":true,"task_id":"%s","type":"%s","state":"running","message":"检查还在进行中（网络较慢），请稍后再点一次查看结果","update_message":"检查还在进行中（网络较慢），请稍后再点一次查看结果","current_version":"未知","latest_version":"未知","update_available":false}\n' \
+            "$compat_tid" "$compat_type"
+        return 0
+    fi
+    result_file="${TM_TASK_ROOT:-/tmp/teslamate-onekey-tasks}/${compat_tid}/result.json"
+    result_raw=""
+    [ -f "$result_file" ] && result_raw="$(cat "$result_file" 2>/dev/null || true)"
+    case "$result_raw" in
+        \{*\})
+            # result 字段合并顶层（同名字段以 result 为准，JSON 后键覆盖前键），
+            # 同时保留 task_id/state 与嵌套 result，新旧前端都能用
+            result_inner="${result_raw#\{}"
+            result_inner="${result_inner%\}}"
+            if [ -n "$result_inner" ]; then
+                printf '{"task_id":"%s","type":"%s","state":"%s","result":%s,%s}\n' \
+                    "$compat_tid" "$compat_type" "$compat_state" "$result_raw" "$result_inner"
+            else
+                printf '{"ok":false,"task_id":"%s","type":"%s","state":"%s","result":%s,"error":"检查无结果，请稍后再点一次","message":"检查无结果，请稍后再点一次","update_message":"检查无结果，请稍后再点一次"}\n' \
+                    "$compat_tid" "$compat_type" "$compat_state" "$result_raw"
+            fi
+            ;;
+        *)
+            printf '{"ok":false,"task_id":"%s","type":"%s","state":"%s","error":"检查无结果，请稍后再点一次","message":"检查无结果，请稍后再点一次","update_message":"检查无结果，请稍后再点一次","current_version":"未知","latest_version":"未知","update_available":false}\n' \
+                "$compat_tid" "$compat_type" "$compat_state"
+            ;;
+    esac
 }
 
 handle_backup_schedule_set() {
@@ -335,6 +404,17 @@ handle_run_upgrade() {
     [ -n "$tver" ] && set -- "$@" --target-version "$tver"
 
     sh "${SCRIPTS_DIR}/task-runner.sh" --start upgrade -- "$@" || true
+}
+
+handle_run_self_update() {
+    input="$(cat)"
+    conf="$(json_field "$input" confirm_self_update)"
+    if [ "$conf" != "YES" ]; then
+        printf '{"ok":false,"error":"安全拦截：更新工具必须手动确认（confirm_self_update=YES），绝不静默自动更新"}\n'
+        return 0
+    fi
+    sh "${SCRIPTS_DIR}/task-runner.sh" --start self_update -- \
+        sh "${SCRIPTS_DIR}/self-update.sh" --apply --confirm YES --platform luci --json || true
 }
 
 handle_run_rollback() {
@@ -469,6 +549,10 @@ case "${1:-}" in
   "zh_status": {},
   "apply_zh": {},
   "check_update": {},
+  "self_update_check": {},
+  "run_self_update": {
+    "confirm_self_update": "string"
+  },
   "run_backup": {},
   "fakeip_check": {},
   "get_logs": {
@@ -507,7 +591,16 @@ case "${1:-}" in
   },
   "cn_dashboards_import": {
     "repo": "string",
+    "source_dir": "string",
+    "auto_zh": "string",
+    "overwrite_conflicts": "string"
+  },
+  "cn_dashboards_preview": {
+    "repo": "string",
     "source_dir": "string"
+  },
+  "cn_dashboards_uninstall": {
+    "repo": "string"
   },
   "cn_dashboards_verify": {
     "repo": "string"
@@ -623,7 +716,17 @@ EOF
                     sh "${SCRIPTS_DIR}/zh-pack/apply-zh.sh" --config "$GRAFANA_ENV" --json
                 ;;
             check_update)
-                sh "${SCRIPTS_DIR}/check-update.sh" --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --json
+                # 向后兼容等待合并返回（见 handle_check_compat）：旧前端同步字段、
+                # 新前端 task_id 轮询，等待上限 25 秒在 ubus 超时内
+                handle_check_compat check_update \
+                    sh "${SCRIPTS_DIR}/check-update.sh" --config "$ONEKEY_ENV" --backup-dir "$BACKUP_DIR" --json
+                ;;
+            self_update_check)
+                handle_check_compat self_update_check \
+                    sh "${SCRIPTS_DIR}/self-update.sh" --check --platform luci --json
+                ;;
+            run_self_update)
+                handle_run_self_update
                 ;;
             run_backup)
                 # 异步执行，防大数据量 pg_dump 超时（手动触发显式标记 --source manual）
@@ -671,10 +774,30 @@ EOF
                 input="$(cat)"
                 req_repo="$(json_field "$input" repo)"
                 req_dir="$(json_field "$input" source_dir)"
+                req_auto_zh="$(json_field "$input" auto_zh)"
+                req_overwrite="$(json_field "$input" overwrite_conflicts)"
                 [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
-                set -- sh "${SCRIPTS_DIR}/cn-dashboards.sh" --import --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json
+                [ -n "$req_auto_zh" ] || req_auto_zh="1"
+                [ -n "$req_overwrite" ] || req_overwrite="0"
+                set -- sh "${SCRIPTS_DIR}/cn-dashboards.sh" --import --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --auto-zh "$req_auto_zh" --overwrite-conflicts "$req_overwrite" --json
                 [ -n "$req_dir" ] && set -- "$@" --source-dir "$req_dir"
                 sh "${SCRIPTS_DIR}/task-runner.sh" --start cn_dashboards -- "$@" || true
+                ;;
+            cn_dashboards_preview)
+                input="$(cat)"
+                req_repo="$(json_field "$input" repo)"
+                req_dir="$(json_field "$input" source_dir)"
+                [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
+                set -- sh "${SCRIPTS_DIR}/cn-dashboards.sh" --preview --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json
+                [ -n "$req_dir" ] && set -- "$@" --source-dir "$req_dir"
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start cn_dashboards -- "$@" || true
+                ;;
+            cn_dashboards_uninstall)
+                input="$(cat)"
+                req_repo="$(json_field "$input" repo)"
+                [ -n "$req_repo" ] || req_repo="$CN_DASH_REPO"
+                sh "${SCRIPTS_DIR}/task-runner.sh" --start cn_dashboards -- \
+                    sh "${SCRIPTS_DIR}/cn-dashboards.sh" --uninstall --grafana-env "$GRAFANA_ENV" --state-file "$CN_DASH_STATE" --repo "$req_repo" --json || true
                 ;;
             cn_dashboards_verify)
                 input="$(cat)"

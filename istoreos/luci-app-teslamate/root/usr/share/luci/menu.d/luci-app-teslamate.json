@@ -4,7 +4,7 @@
     "order": 85,
     "action": {
       "type": "view",
-      "path": "teslamate/overview"
+      "path": "teslamate/overview-v012"
     },
     "depends": {
       "acl": [ "luci-app-teslamate" ]

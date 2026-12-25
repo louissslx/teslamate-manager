@@ -46,7 +46,21 @@ done
 if [ -z "$VERSION" ] && [ -f "$MAKEFILE_PATH" ]; then
     VERSION="$(awk -F ':=' '/^PKG_VERSION:=/{gsub(/[[:space:]]|\r/, "", $2); print $2; exit}' "$MAKEFILE_PATH" 2>/dev/null || true)"
 fi
-[ -n "$VERSION" ] || VERSION="0.1.1"
+[ -n "$VERSION" ] || VERSION="0.1.2"
+
+# 版本对账：Makefile PKG_VERSION / lib.sh TM_TOOL_VERSION（运行时单一来源）/
+# 本脚本兜底版本三处必须一致，改版漏改任何一处直接报错，不打包错版。
+LIB_VERSION="$(sed -n 's/^TM_TOOL_VERSION="\([^"]*\)".*/\1/p' "${REPO_ROOT}/common/lib.sh" 2>/dev/null | head -n 1)"
+MAKE_VERSION=""
+if [ -f "$MAKEFILE_PATH" ]; then
+    MAKE_VERSION="$(awk -F ':=' '/^PKG_VERSION:=/{gsub(/[[:space:]]|\r/, "", $2); print $2; exit}' "$MAKEFILE_PATH" 2>/dev/null || true)"
+fi
+if [ -n "$LIB_VERSION" ] && [ -n "$MAKE_VERSION" ] && [ "$LIB_VERSION" != "$MAKE_VERSION" ]; then
+    die "版本号不一致：lib.sh TM_TOOL_VERSION=${LIB_VERSION}，Makefile PKG_VERSION=${MAKE_VERSION}，请同步后再打包"
+fi
+if [ -n "$LIB_VERSION" ] && [ "$VERSION" != "$LIB_VERSION" ]; then
+    die "版本号不一致：打包版本=${VERSION}，lib.sh TM_TOOL_VERSION=${LIB_VERSION}，请同步后再打包"
+fi
 
 case "$VERSION" in
     *[!/A-Za-z0-9._-]*|*..*|*/*)

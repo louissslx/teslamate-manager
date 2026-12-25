@@ -9,7 +9,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-teslamate
-PKG_VERSION:=0.1.1
+PKG_VERSION:=0.1.2
 PKG_RELEASE:=1
 PKG_LICENSE:=AGPL-3.0-or-later
 
@@ -59,6 +59,7 @@ TM_COMMON_ROOT_SCRIPTS := \
 	backup-manage.sh \
 	restore.sh \
 	check-update.sh \
+	self-update.sh \
 	fakeip-check.sh \
 	grafana-password.sh \
 	token-status.sh \
@@ -110,7 +111,7 @@ define Package/luci-app-teslamate/install
 	$(INSTALL_BIN) $(CURDIR)/root/www/cgi-bin/teslamate-transfer $(1)/www/cgi-bin/teslamate-transfer
 
 # 3. LuCI htdocs/ 与前端双语 JSON 静态副本（644，避免前端 fetch locales/*.json 404/403）
-	$(INSTALL_DATA) $(CURDIR)/htdocs/luci-static/resources/view/teslamate/overview.js $(1)/www/luci-static/resources/view/teslamate/overview.js
+	$(INSTALL_DATA) $(CURDIR)/htdocs/luci-static/resources/view/teslamate/overview-v012.js $(1)/www/luci-static/resources/view/teslamate/overview-v012.js
 	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/zh.json" $(1)/www/luci-static/resources/view/teslamate/locales/zh.json
 	$(INSTALL_DATA) "$(TM_COMMON_DIR)/locales/en.json" $(1)/www/luci-static/resources/view/teslamate/locales/en.json
 
@@ -137,6 +138,28 @@ define Package/luci-app-teslamate/postinst
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 mkdir -p /etc/teslamate-onekey /var/backups/teslamate-onekey
 chmod 700 /etc/teslamate-onekey /var/backups/teslamate-onekey
+# 缓存失效：view 改名带页面构建号 + menu 路径同步，浏览器无旧缓存可命中
+# 构建号只许 [A-Za-z0-9_-]：LuCI require 把类名里的 . 换成 /，带点构建号会拼错
+# URL 白屏（overview-0.1.2-x -> overview-0/1/2-x.js）；非法时不改名、保留
+# overview-v012.js 与原 menu 路径一致，页面至少能打开，并明说警告。
+page_build="$$(sed -n 's/^TM_PAGE_BUILD="\([^"]*\)".*/\1/p' /usr/share/teslamate-onekey/common/lib.sh 2>/dev/null | head -1)"
+case "$$page_build" in
+""|*[!A-Za-z0-9_-]*)
+	echo "[luci-app-teslamate] 警告：页面构建号非法或缺失（'$$page_build'，只许字母/数字/连字符/下划线），跳过缓存失效改名，页面保留 overview-v012.js。"
+	page_build=""
+	;;
+esac
+if [ -n "$$page_build" ] && [ -f /www/luci-static/resources/view/teslamate/overview-v012.js ]; then
+	js_build="$$(sed -n "s/.*TM_PAGE_BUILD_JS = '\([^']*\)'.*/\1/p" /www/luci-static/resources/view/teslamate/overview-v012.js 2>/dev/null | head -1)"
+	if [ "$$js_build" != "$$page_build" ]; then
+		echo "[luci-app-teslamate] 警告：页面构建号不一致 lib.sh=$$page_build 前端=$$js_build，旧页面提示条可能刷不掉，请同步后重装。"
+	fi
+	mv /www/luci-static/resources/view/teslamate/overview-v012.js "/www/luci-static/resources/view/teslamate/overview-$$page_build.js"
+	for old in /www/luci-static/resources/view/teslamate/overview*.js; do
+		[ "$$old" = "/www/luci-static/resources/view/teslamate/overview-$$page_build.js" ] || rm -f "$$old"
+	done
+	sed -i "s#teslamate/overview-[A-Za-z0-9._-]*#teslamate/overview-$$page_build#" /usr/share/luci/menu.d/luci-app-teslamate.json 2>/dev/null || true
+fi
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
 if [ -x /etc/init.d/rpcd ]; then
 	/etc/init.d/rpcd restart >/dev/null 2>&1 || true
@@ -146,6 +169,19 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 if ! command -v python3 >/dev/null 2>&1; then
 	echo "[luci-app-teslamate] 提示：未检测到 python3，仪表盘汉化/改密等扩展功能需安装 python3 后使用。"
+fi
+exit 0
+endef
+
+# postinst 改名生成的 overview-<构建号>.js 不在包文件清单里，卸载时包管理器删不掉，
+# 靠 postrm 清残留 + 清 LuCI 缓存。升级时旧包 postrm 也可能被调用，此时新版 menu
+# 文件还在，绝不能删新版 view——以 menu 文件不存在为真卸载判据。
+define Package/luci-app-teslamate/postrm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+if [ ! -f /usr/share/luci/menu.d/luci-app-teslamate.json ]; then
+	rm -f /www/luci-static/resources/view/teslamate/overview*.js
+	rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
 fi
 exit 0
 endef

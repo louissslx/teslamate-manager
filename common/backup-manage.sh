@@ -333,7 +333,9 @@ do_list() {
             pg_ver="$(meta_get "${f}.meta" postgres_version)"
             [ -n "$pg_ver" ] || pg_ver="未知"
             if [ -z "$created_at" ] && tm_validate_positive_int "$mtime_epoch" && [ "$mtime_epoch" -gt 0 ]; then
-                created_at="$(date -d "@${mtime_epoch}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '未知')"
+                # BusyBox date 未必支持 @epoch：退回 stat 人类可读时间，再不行才未知
+                created_at="$(date -d "@${mtime_epoch}" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || stat -c '%y' "$f" 2>/dev/null | cut -d. -f1 || echo '未知')"
+                [ -n "$created_at" ] || created_at="未知"
             fi
             [ -n "$created_at" ] || created_at="未知"
 
