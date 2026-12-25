@@ -1,10 +1,23 @@
 # TeslaMate Manager
 
+[![Release](https://img.shields.io/github/v/release/louissslx/teslamate-manager)](https://github.com/louissslx/teslamate-manager/releases) [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE) [![Platform: iStoreOS | OpenWrt | NAS](https://img.shields.io/badge/platform-iStoreOS%20%7C%20OpenWrt%20%7C%20NAS-lightgrey.svg)](#quick-install--uninstall)
+
 > TeslaMate management for routers & NAS: one-click deploy · backup & restore · dashboard pack management · Chinese localization · time-of-use charts
 
 [中文](README.md) | **English**
 
-A TeslaMate management tool (router admin page + CLI menu) for **iStoreOS / OpenWrt and generic NAS/Linux Docker deployments** of TeslaMate — keeps your existing containers and Docker volumes untouched while providing a deployment wizard, backup/restore, dashboard pack manager (preset Chinese full pack / English enhanced pack / official original, coexisting packs, import preview, same-UID conflicts skipped by default, per-pack uninstall, optional auto-localization, in both LuCI and CLI), upgrade & rollback (restores both version and database, verifies the actual running image version after upgrade), tool self-update (official releases only, manual confirm required, checksum mismatch blocks install), Fake-IP checks, registry reachability checks (longer timeouts with automatic retries, so slow proxies are no longer reported unreachable), Grafana password/localization tools, and sanitized diagnostics. The page URL carries a build stamp, so after a tool update a normal browser window loads the new version without a hard refresh; page state re-collects automatically after import/uninstall and similar actions.
+**A graphical TeslaMate operations tool for iStoreOS / OpenWrt routers and NAS boxes (Synology / fnOS / UGREEN / Linux).**
+
+If you are tired of wrestling with TeslaMate's **Docker deployment, dashboard imports, scheduled backups, version upgrades, and mainland-China network / Fake-IP issues**, this tool turns those jobs into button clicks (a LuCI web page on routers, an interactive menu on NAS):
+
+- **Safe takeover, old data untouched**: existing TeslaMate installs are adopted as-is — **existing containers are never reinstalled, data volumes are never touched, and your Tesla account password is never handled**.
+- **Dashboard packs in one click**: preset Chinese full pack (incl. time-of-use charts) / English enhanced pack / official original; packs coexist without overwriting each other, with one-click title localization.
+- **Backups & upgrades that don't blow up**: 7-day / 4-week / 3-month scheduled backups, encrypted migration bundles, and upgrades that back up first, pre-pull images, and verify the actual running version afterwards — no false successes.
+- **Mainland-China network troubleshooting**: built-in registry reachability checks and read-only Fake-IP detection, with whitelist guidance for Nikki / OpenClash / PassWall.
+
+Also included: tool self-update (official releases only, manual confirm required), Grafana password/localization tools, and sanitized diagnostics bundles.
+
+![TeslaMate Manager LuCI overview](docs/images/luci-overview.png)
 
 [CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Feedback & Issues](https://github.com/louissslx/teslamate-manager/issues)
 
@@ -34,29 +47,48 @@ Check these three items before installing:
 
 ## Quick Install & Uninstall
 
-> **Status**: v0.1.2 is the current version, fully verified on a real iStoreOS router: tool self-update entry, one-click TeslaMate upgrade 4.5.0 → 4.6.0 (with post-upgrade verification of the actual running image version), double-rollback drill (check-only) passed, dashboard packs coexisting with per-pack uninstall isolation, no hard refresh needed after tool updates, and automatic state refresh after actions. Not yet verified with a clean-VM full install; new users should back up first and try the offline mode. **Alert notifications (real Webhook delivery) and Offsite Backups (rclone against real cloud storage)** have their logic implemented and passed static/dry-run checks, but have not yet been tested against live external services — please run Test / Dry-Run first; a real rollback (actually restoring the old version and database) has not yet been drilled end-to-end on device, and the OpenWrt 25.12 .apk package has not yet been live-installed on hardware. Downloads: [Releases](https://github.com/louissslx/teslamate-manager/releases).
+| Verification status | Items |
+|---|---|
+| ✅ **Verified on a real iStoreOS router** | LuCI page deployment, tool self-update entry, one-click upgrade (4.5.0 → 4.6.0, with post-upgrade verification of the actual running image version), double-rollback check-only drill, dashboard packs coexisting with per-pack uninstall isolation, no hard refresh after updates, automatic state refresh after actions |
+| 🧪 **Logic ready, live test pending** | Clean-VM full install, OpenWrt 25.12 `.apk` live install, real double rollback (actually restoring old version + database), real Webhook delivery, rclone against real cloud storage (run Dry-Run / Test first) |
 
-### 0. Prerequisites: Get the Scripts or Packages onto Your Router
+Downloads: [Releases](https://github.com/louissslx/teslamate-manager/releases). New users: back up first, then try installing.
 
-SSH into your router and obtain the files via either method:
+### First, which one are you?
 
-- **Option A (recommended)**: Download `.ipk` / `.apk` + `SHA256SUMS.txt` from GitHub Releases, plus `install.sh` separately from the repo's `istoreos/` folder (it is not a Release asset), all into the same directory on your router. Commands below assume that layout.
-- **Option B (clone from source)**:
-  ```sh
-  git clone https://github.com/louissslx/teslamate-manager.git
-  cd teslamate-manager
-  ```
+| Situation | What happens after install |
+|---|---|
+| **Already running TeslaMate** | The page detects it and enters protected mode: it only adopts the existing deployment — **no container reinstall, no volume changes**. Check "Overview & Status" first, then use backup / dashboard features as needed |
+| **Fresh deployment** | Open the "Deployment Wizard" at the top of the page and follow steps 1–6 |
 
-> **Tip (fresh iStoreOS / OpenWrt 24.10)**: If hard dependencies such as `openssl-util` or `curl` are not installed yet, run `opkg update` first so local `.ipk` installation can resolve them.
+### 1. iStoreOS / OpenWrt router (recommended: 2-line online install)
 
-### 1. iStoreOS / OpenWrt
-
-**Online mode (auto-detects `opkg` / `apk` and strictly verifies `SHA256SUMS.txt`):**
+SSH into your router and run (auto-detects `opkg` / `apk` and strictly verifies `SHA256SUMS.txt`):
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/louissslx/teslamate-manager/main/istoreos/install.sh
 sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
+
+> Fresh system tip: if it complains about missing `curl` or `openssl-util`, run `opkg update` once, then re-run the two lines above.
+
+Verify installation and permissions afterwards:
+
+```sh
+sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
+```
+
+<details>
+<summary>Restricted network? Expand for offline local-package / source install</summary>
+
+Get the files onto your router first, either way:
+
+- **Option A (offline local package)**: Download the `.ipk` / `.apk` for your version plus `SHA256SUMS.txt` from GitHub Releases, and `install.sh` separately from the repo's `istoreos/` folder (it is not a Release asset yet); upload all three into the same directory on the router.
+- **Option B (clone from source)**:
+  ```sh
+  git clone https://github.com/louissslx/teslamate-manager.git
+  cd teslamate-manager
+  ```
 
 **Offline local package mode (with `SHA256SUMS.txt` verification):**
 
@@ -78,13 +110,11 @@ sh ./install.sh --mode offline \
 sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-manager
 ```
 
-Verify installation and permissions afterwards:
+</details>
 
-```sh
-sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
-```
+### 2. Synology / fnOS / UGREEN / Linux NAS (no LuCI required)
 
-### 2. Generic NAS / Linux CLI (No LuCI Required)
+Download `teslamate-onekey-cli-0.1.2.tar.gz` + `SHA256SUMS.txt` from [Releases](https://github.com/louissslx/teslamate-manager/releases), extract and run:
 
 ```sh
 tar -xzf teslamate-onekey-cli-0.1.2.tar.gz
@@ -92,13 +122,20 @@ cd teslamate-onekey-cli-0.1.2
 sh tm-cli
 ```
 
-NAS users only need `teslamate-onekey-cli-0.1.2.tar.gz` + `SHA256SUMS.txt` from Releases; to remove, delete the extracted folder — Docker containers and backups are untouched.
+To remove it, delete the extracted folder — Docker containers and backups are untouched.
 
-### 3. Clean Uninstall (Preserves Config & Data)
+### 3. First step after installing
+
+- **Router users**: open your router admin page → left menu **Services → TeslaMate** (after a tool update, a normal browser window loads the new version — no hard refresh needed).
+  - **Already running TeslaMate**: the page detects it and enters protected mode. Check "Overview & Status" to confirm all 4 containers are healthy, then try "Backup & Schedule" or import dashboards under "Settings & Dashboards".
+  - **Fresh deployment**: expand the "Deployment Wizard" at the top of the page and follow steps 1–6.
+- **NAS users**: run `sh tm-cli` for the interactive menu and pick `1` first to view system and container status.
+
+### 4. Clean Uninstall (Preserves Config & Data)
 
 Uninstall removes only plugin files and `/usr/share/teslamate-onekey`. It **never deletes** `/etc/config/teslamate`, `/etc/teslamate-onekey`, `/var/backups/teslamate-onekey`, or any Docker volume.
 
-Run from the directory where you put `install.sh` (re-download it from the repo's `istoreos/` folder if deleted; the installed package does not include it):
+Run from the directory where you put `install.sh` (re-download it as in section 1 if deleted; the installed package does not include it):
 
 ```sh
 # Interactive multi-step confirmation
@@ -108,9 +145,9 @@ sh ./install.sh --uninstall
 sh ./install.sh --uninstall --yes --confirm-token UNINSTALL
 ```
 
-### 4. Verify Release Checksums (Unsigned Build)
+### 5. Verify Release Checksums (Unsigned Build)
 
-Packages are built unsigned. Always verify `SHA256SUMS.txt` before installing:
+This is a personal open-source project and its packages carry no official/commercial signature, so always verify `SHA256SUMS.txt` before installing to confirm your download is intact and unmodified:
 
 ```sh
 sha256sum -c SHA256SUMS.txt
@@ -122,13 +159,28 @@ sha256sum -c SHA256SUMS.txt
 
 ## Interface Preview
 
-### Interactive CLI Menu (generic NAS / SSH, CLI menu mockup)
+### LuCI Web Panel (real iStoreOS / OpenWrt screenshots; UI shown in Chinese)
+
+| Overview & Status | Deployment Wizard (protected takeover) |
+| :---: | :---: |
+| ![Overview & Status](docs/images/luci-overview.png) | ![Deployment Wizard](docs/images/luci-deploy-wizard.png) |
+
+| Backup & Schedule | Dashboard Packs & Localization |
+| :---: | :---: |
+| ![Backup & Schedule](docs/images/luci-backup.png) | ![Dashboard Packs](docs/images/luci-chinese-dashboards.png) |
+
+<details>
+<summary>Expand: Upgrade & Rollback, Offsite Backup (rclone), and the NAS CLI menu</summary>
+
+| One-click Upgrade & Double Rollback | Offsite Backup (rclone) |
+| :---: | :---: |
+| ![Upgrade & Rollback](docs/images/luci-upgrade.png) | ![Offsite Backup](docs/images/luci-offsite-backup.png) |
 
 ![CLI Menu EN](docs/images/cli-menu-en.svg)
 
-### LuCI Web Panel (iStoreOS / OpenWrt)
+</details>
 
-> Deployed and verified on a real iStoreOS router, featuring five tabs (Overview & Status, Backup & Schedule, Upgrade & Rollback, Settings & Dashboards, Token & Guide) plus the Deployment Wizard.
+> The LuCI panel has five tabs (Overview & Status, Backup & Schedule, Upgrade & Rollback, Settings & Dashboards, Token & Guide) plus the Deployment Wizard, deployed and verified on a real iStoreOS router.
 
 ---
 

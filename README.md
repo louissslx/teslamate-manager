@@ -1,10 +1,23 @@
 # TeslaMate Manager · 特斯拉数据管理工具
 
+[![Release](https://img.shields.io/github/v/release/louissslx/teslamate-manager)](https://github.com/louissslx/teslamate-manager/releases) [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE) [![Platform: iStoreOS | OpenWrt | NAS](https://img.shields.io/badge/platform-iStoreOS%20%7C%20OpenWrt%20%7C%20NAS-lightgrey.svg)](#一键安装与卸载)
+
 > 特斯拉行车/充电记录管理：软路由 / NAS 一键部署 · 备份恢复 · 仪表盘包管理 · 中文汉化 · 峰谷电价
 
 **中文** | [English](README.en.md)
 
-面向 **iStoreOS / OpenWrt 局域网与通用 NAS/Linux Docker 环境** 的 TeslaMate 管理工具（路由器后台页面 + 命令行菜单）——不重装现有容器、不动数据卷，提供部署向导、备份恢复、仪表盘包管理（预设中文全功能包/英文增强包/官方原版，多包共存、导入预览、同 UID 冲突默认跳过、单包卸载、自动汉化可关，LuCI 与 CLI 同步）、升级与回退（同时还原旧版本和数据库，升级后核对容器实际版本防假成功）、工具自更新（只查官方正式版，手动确认才装，校验码对不上绝不装）、Fake-IP 检测、国内镜像源测活（放宽超时并自动重试，慢代理不再误报不可达）、Grafana 改密/汉化与自动打码脱敏诊断。页面地址带构建号，工具更新后普通窗口打开即新版、不用强制刷新；导入/卸载等操作完成后页面状态自动重新采集。
+**给 iStoreOS / OpenWrt 软路由和 NAS（群晖 / 飞牛 / 绿联 / Linux）准备的 TeslaMate 图形化运维工具。**
+
+如果你已经被 TeslaMate 的 **Docker 部署、中文仪表盘导入、定时备份、版本升级和国内网络/Fake-IP 问题** 折腾够了，这个工具能帮你把这些操作全部变成点按钮（软路由带 LuCI 网页，NAS 带交互菜单）：
+
+- **安全接管，不动旧数据**：已有 TeslaMate 的直接接管，**绝不重装现有容器、不动数据卷、不碰特斯拉账号密码**。
+- **中文仪表盘一键装**：内置中文全功能包（含峰谷电价）/ 英文增强包 / 官方原版三预设，多包共存不覆盖，支持一键汉化标题。
+- **备份与升级防翻车**：支持 7日/4周/3月 定时备份、加密迁移包、升级前备份 + 预拉镜像 + 升级后真验证，防止假成功。
+- **国内网络排障**：自带国内镜像源测活与 Fake-IP 只读检测，直接给出 Nikki / OpenClash / PassWall 白名单指引。
+
+另外还带工具自更新（只查官方正式版、手动确认才装）、Grafana 改密/汉化和自动打码的脱敏诊断包。
+
+![TeslaMate Manager LuCI 总览界面](docs/images/luci-overview.png)
 
 [国内网络与代理避坑](docs/国内网络与代理避坑.md) · [升级与回滚演练手册](docs/升级与回滚演练手册.md) · [问题反馈（Issues）](https://github.com/louissslx/teslamate-manager/issues)
 
@@ -34,29 +47,48 @@
 
 ## 一键安装与卸载
 
-> **状态**：v0.1.2 为当前版本，已在 iStoreOS 软路由真机完整验证：工具自更新入口、一键升级 TeslaMate 4.5.0 → 4.6.0（升级后核对容器实际版本）、双回滚演练（只检不改）校验通过、仪表盘包多包共存与单包卸载隔离、更新后页面免强制刷新、操作后状态自动刷新。尚未在干净虚拟机全流程真装验证，新装用户请先备份、按离线模式试装。**告警通知（Webhook 真实推送）与异地备份（rclone 连接真实云盘）**已完成逻辑实现并通过静态/演练检查，但尚未连接真实外部通知渠道/云盘实测，使用前建议先点击测试/演练；真实回滚（真还原旧版本与数据库）尚未在真机端到端演练，OpenWrt 25.12 .apk 包尚未真机实装。可在 [Releases](https://github.com/louissslx/teslamate-manager/releases) 下载。
+| 验证状态 | 具体项目 |
+|---|---|
+| ✅ **iStoreOS 真机已验** | LuCI 页面部署、工具自更新入口、一键升级（4.5.0 → 4.6.0，升级后核对容器实际版本）、双回滚只读演练（只检不改）、多仪表盘包共存与单包卸载隔离、更新后免强制刷新、操作后状态自动刷新 |
+| 🧪 **逻辑就绪，待真机实测** | 干净虚拟机全流程新装、OpenWrt 25.12 `.apk` 实装、真实双回滚（真还原旧版本与数据库）、Webhook 真实推送、rclone 连真实云盘（建议先点 Dry-Run / 测试） |
 
-### 0. 准备工作：把安装脚本或安装包放到路由器上
+下载见 [Releases](https://github.com/louissslx/teslamate-manager/releases)。新装用户请先备份再试装。
 
-开始前，先通过 SSH 登录路由器，按下面任一方式把文件拿到路由器本地：
+### 先分流：你是哪一种？
 
-- **方式 A（推荐）**：从 GitHub Releases 下载对应格式的 `.ipk` / `.apk` 与 `SHA256SUMS.txt`（以及仓库中的 `istoreos/install.sh`），上传到路由器同一目录（`install.sh` 在仓库 `istoreos/` 目录里单独下载，Release 附件里没有它；下面命令按三件套在同一目录写）。
-- **方式 B（直接拉取仓库源码）**：
-  ```sh
-  git clone https://github.com/louissslx/teslamate-manager.git
-  cd teslamate-manager
-  ```
+| 情况 | 装完会发生什么 |
+|---|---|
+| **已有 TeslaMate** | 页面自动识别并进入保护模式：只接管现有部署，**不重装容器、不动数据卷**。先看「总览与状态」确认容器正常，再按需用备份 / 仪表盘功能 |
+| **全新部署** | 打开页面顶部的「部署向导」，按 1~6 步引导完成安装 |
 
-> **提示（iStoreOS / OpenWrt 24.10 新装环境）**：如果路由器尚未安装 `openssl-util`、`curl` 等硬依赖，请先执行一次 `opkg update`，避免安装本地 `.ipk` 时提示找不到依赖。
+### 1. iStoreOS / OpenWrt 软路由（推荐：2 行在线安装）
 
-### 1. iStoreOS / OpenWrt 安装（推荐）
-
-**在线模式（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：**
+SSH 登录路由器后直接运行（自动识别 `opkg` / `apk` 并强制校验 `SHA256SUMS.txt`）：
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/louissslx/teslamate-manager/main/istoreos/install.sh
 sh ./install.sh --mode online --repo louissslx/teslamate-manager --tag latest
 ```
+
+> 新装系统提示：如果提示缺 `curl` 或 `openssl-util` 等依赖，先执行一次 `opkg update` 再重跑上面两行即可。
+
+安装完成后运行自检：
+
+```sh
+sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
+```
+
+<details>
+<summary>网络受限？点此展开「离线本地包 / 源码安装」方式</summary>
+
+先把文件放到路由器本地，任选一种：
+
+- **方式 A（离线本地包）**：从 GitHub Releases 下载对应格式的 `.ipk` / `.apk` 与 `SHA256SUMS.txt`，再从仓库 `istoreos/` 目录单独下载 `install.sh`（Release 附件里暂时没有它），三件套上传到路由器同一目录。
+- **方式 B（拉取仓库源码）**：
+  ```sh
+  git clone https://github.com/louissslx/teslamate-manager.git
+  cd teslamate-manager
+  ```
 
 **离线本地包模式（配合 `SHA256SUMS.txt` 校验）：**
 
@@ -78,13 +110,11 @@ sh ./install.sh --mode offline \
 sh istoreos/install.sh --mode offline --source-dir /path/to/teslamate-manager
 ```
 
-安装完成后运行自检：
+</details>
 
-```sh
-sh /usr/share/teslamate-onekey/istoreos/verify-install.sh
-```
+### 2. 群晖 / 飞牛 / 绿联 / Linux NAS（无需 LuCI）
 
-### 2. 通用 NAS / Linux CLI 安装（无需 LuCI）
+从 [Releases](https://github.com/louissslx/teslamate-manager/releases) 下载 `teslamate-onekey-cli-0.1.2.tar.gz` 与 `SHA256SUMS.txt`，解压即用：
 
 ```sh
 tar -xzf teslamate-onekey-cli-0.1.2.tar.gz
@@ -92,13 +122,20 @@ cd teslamate-onekey-cli-0.1.2
 sh tm-cli
 ```
 
-NAS 用户从 Releases 下载 `teslamate-onekey-cli-0.1.2.tar.gz` 与 `SHA256SUMS.txt` 即可；不用了删掉解压目录就行，不影响 Docker 容器和已有备份。
+不用了删掉解压目录就行，不影响 Docker 容器和已有备份。
 
-### 3. 干净卸载（保留用户配置与数据）
+### 3. 装完第一步做什么？
+
+- **软路由用户**：打开路由器后台 → 左侧菜单 **服务 → TeslaMate**（更新后普通窗口打开即新版，无需强制刷新）。
+  - **已有 TeslaMate**：页面会自动识别并进入保护模式，先看「总览与状态」确认 4 个容器正常，再按需体验「备份与定时」或「设置与仪表盘」一键导入中文图表。
+  - **全新部署**：展开页面顶部的「部署向导」，按 1~6 步引导完成安装。
+- **NAS 用户**：运行 `sh tm-cli` 进入交互菜单，先选 `1` 查看系统与容器状态。
+
+### 4. 干净卸载（保留用户配置与数据）
 
 卸载只移除插件代码与 `/usr/share/teslamate-onekey`，**绝不删除** `/etc/config/teslamate`、`/etc/teslamate-onekey`、备份目录 `/var/backups/teslamate-onekey` 与任何 Docker 数据卷。
 
-在当初放 `install.sh` 的目录里运行（删了就从仓库 `istoreos/` 重新下载一份；装好的包里不带这个脚本）：
+在当初放 `install.sh` 的目录里运行（删了就按上面第 1 节重新下载一份；装好的包里不带这个脚本）：
 
 ```sh
 # 交互式多重确认卸载
@@ -108,9 +145,9 @@ sh ./install.sh --uninstall
 sh ./install.sh --uninstall --yes --confirm-token UNINSTALL
 ```
 
-### 4. Release 附件校验（免签名 + SHA256）
+### 5. Release 附件校验（免签名 + SHA256）
 
-本包采用免签名构建，请务必在安装前核对 `SHA256SUMS.txt`：
+本项目为个人开源项目，安装包未做官方/商业签名，请务必在安装前核对 `SHA256SUMS.txt`，确认下载的文件没被改过、没下坏：
 
 ```sh
 sha256sum -c SHA256SUMS.txt
@@ -122,13 +159,28 @@ sha256sum -c SHA256SUMS.txt
 
 ## 界面预览
 
-### CLI 交互菜单（通用 NAS / SSH，菜单示意图）
+### LuCI 服务页（iStoreOS / OpenWrt 真机截图）
 
-![CLI Menu ZH](docs/images/cli-menu-zh.svg)
+| 总览与状态 | 部署向导（接管保护模式） |
+| :---: | :---: |
+| ![总览与状态](docs/images/luci-overview.png) | ![部署向导](docs/images/luci-deploy-wizard.png) |
 
-### LuCI 服务页（iStoreOS / OpenWrt）
+| 备份与定时策略 | 仪表盘包管理与汉化 |
+| :---: | :---: |
+| ![备份与定时](docs/images/luci-backup.png) | ![仪表盘包管理](docs/images/luci-chinese-dashboards.png) |
 
-> 已在 iStoreOS 软路由真机部署验证，提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导。
+<details>
+<summary>展开查看：升级与回滚、异地备份（rclone）与 NAS CLI 命令行菜单</summary>
+
+| 一键升级与双回滚 | 异地备份（rclone） |
+| :---: | :---: |
+| ![升级与回滚](docs/images/luci-upgrade.png) | ![异地备份](docs/images/luci-offsite-backup.png) |
+
+![CLI 交互菜单](docs/images/cli-menu-zh.svg)
+
+</details>
+
+> LuCI 提供「总览与状态」「备份与定时」「升级与回滚」「设置与仪表盘」「令牌与指引」五个标签页以及部署向导，已在 iStoreOS 软路由真机部署验证。
 
 ---
 

@@ -22,3 +22,7 @@
 ## 暂缓 / Deferred
 - 独立网页管理界面：安全维护成本高，NAS 和服务器先用命令行菜单
 - Standalone web admin page: high security maintenance cost; NAS and servers use the command-line menu for now
+
+## 下一版门面 / 发布改进 / Next-release facade & packaging
+- README 首屏加 10 秒演示动图（GIF：一键导入中文仪表盘 / 升级过程）/ Add a 10-second demo GIF to the README hero (dashboard import / upgrade)
+- Release 附件打包附带 `install.sh`，离线用户免去跨目录查找 / Ship `install.sh` as a Release asset so offline users don't have to hunt for it in the repo tree
