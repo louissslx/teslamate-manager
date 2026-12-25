@@ -18,6 +18,7 @@
 - `luci-app-teslamate-0.1.2-r1.apk` → **OpenWrt 25.12 及更新**
 - `teslamate-onekey-cli-0.1.2.tar.gz` → **群晖 / 飞牛 / 绿联 / 通用 Linux NAS**（命令行版）
 - `SHA256SUMS.txt` → 文件完整性校验和
+- `install.sh` → **iStoreOS / OpenWrt 一键安装 / 卸载脚本**（离线或在线模式通用）
 
 > **关于免签名与未实测项**：本工具为个人开源项目，安装包未做官方/商业签名——这不等于文件有问题，而是没有花钱买签名证书；请用 `SHA256SUMS.txt` 校验文件完整性（确认下载没被改过、没下坏）后再安装。以下 5 项已完成逻辑实现与静态/演练检查，但尚未真机端到端实测，使用前建议先试运行并备份：干净虚拟机全流程真装、告警 Webhook 真实推送、rclone 连接真实云盘、真实回滚（真还原旧版本与数据库）、OpenWrt 25.12 `.apk` 真机实装。
 
@@ -41,6 +42,7 @@ Verified on a real iStoreOS router: self-update entry, one-click TeslaMate upgra
 - `luci-app-teslamate-0.1.2-r1.apk` → **OpenWrt 25.12 and newer**
 - `teslamate-onekey-cli-0.1.2.tar.gz` → **Synology / fnOS / UGREEN / generic Linux NAS** (CLI)
 - `SHA256SUMS.txt` → file integrity checksums
+- `install.sh` → **one-click install / uninstall script for iStoreOS / OpenWrt** (online or offline mode)
 
 > **About unsigned packages and untested items**: this is a personal open-source project and its packages carry no official/commercial signature — that doesn't mean the files are suspect, just that no paid signing certificate is involved; verify `SHA256SUMS.txt` (confirming your download is intact and unmodified) before installing. The following 5 items have their logic implemented and passed static/dry-run checks but are not yet tested end-to-end on hardware — try a dry run and back up first: clean-VM full install, real Webhook delivery, rclone against real cloud storage, a real rollback (actually restoring the old version and database), and live-installing the OpenWrt 25.12 `.apk` package.
 

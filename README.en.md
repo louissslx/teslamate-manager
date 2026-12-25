@@ -19,6 +19,8 @@ Also included: tool self-update (official releases only, manual confirm required
 
 ![TeslaMate Manager LuCI overview](docs/images/luci-overview-en.png)
 
+![Demo](docs/images/demo-en.gif)
+
 
 [CN Network & Proxy Guide (Chinese)](docs/国内网络与代理避坑.md) · [Upgrade & Rollback Runbook (Chinese)](docs/升级与回滚演练手册.md) · [Feedback & Issues](https://github.com/louissslx/teslamate-manager/issues)
 
@@ -160,7 +162,7 @@ sha256sum -c SHA256SUMS.txt
 
 ## Interface Preview
 
-### LuCI Web Panel (real iStoreOS / OpenWrt screenshots; UI shown in Chinese)
+### LuCI Web Panel (real iStoreOS / OpenWrt screenshots)
 
 | Overview & Status | Deployment Wizard (protected takeover) |
 | :---: | :---: |
@@ -237,7 +239,7 @@ sh /usr/share/teslamate-onekey/common/diag-bundle.sh --generate
 - **License**: **`AGPL-3.0-or-later`** (see [LICENSE](LICENSE)). Upstream [TeslaMate](https://github.com/teslamate-org/teslamate) has also used `AGPL-3.0-or-later` since `v3.0.0`.
 - **Unofficial & Ongoing Maintenance**: This is an independent community maintenance toolkit unaffiliated with Tesla, Inc. or the official TeslaMate team. Actively maintained with ongoing updates — please always back up your data before making changes.
 - **Dashboard Pack Attribution**:
-  - `common/cn-dashboards.sh` imports **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)** locally on demand by default (community-enhanced dashboards including time-of-use charts, `AGPL-3.0-or-later`); another `owner/repo` with the same layout can be entered instead, and titles/attribution/folder naming follow that repository, with its license governed by the upstream repo. Presets also include the English enhanced pack [jheredianet/Teslamate-CustomGrafanaDashboards](https://github.com/jheredianet/Teslamate-CustomGrafanaDashboards) (MIT) and the official teslamate-org/teslamate; packs coexist without overwriting each other. CLI: `tm-cli dashboards [status|check|preview|import|verify|uninstall] --repo owner/repo`. After a tool update the page URL carries a build stamp, so opening it loads the new version without a hard refresh.
+  - `common/cn-dashboards.sh` imports **[wjsall/teslamate-chinese-dashboards](https://github.com/wjsall/teslamate-chinese-dashboards)** locally on demand by default (community-enhanced dashboards including time-of-use charts, `AGPL-3.0-or-later`); another `owner/repo` with the same layout can be entered instead, and titles/attribution/folder naming follow that repository, with its license governed by the upstream repo. Presets also include the English enhanced pack [jheredianet/Teslamate-CustomGrafanaDashboards](https://github.com/jheredianet/Teslamate-CustomGrafanaDashboards) (MIT) and the official teslamate-org/teslamate; packs coexist without overwriting each other. CLI: `tm-cli dashboards [status|check|preview|import|verify|uninstall] --repo owner/repo`.
   - This repository **only distributes its own scripts, LuCI code, and a standalone EN→ZH title lookup table (`common/zh-pack/zh_map.json`)**. It **does not** redistribute modified upstream Grafana dashboard JSON files.
 
 ---
