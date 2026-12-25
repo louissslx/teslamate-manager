@@ -24,28 +24,6 @@ Also included: tool self-update (official releases only, manual confirm required
 
 ---
 
-## Supported Environments & Pre-Install Checklist
-
-Check these three items before installing:
-
-1. **Architecture**: `PKGARCH=all` (pure shell scripts + LuCI static frontend assets; works on x86_64, arm64, etc.).
-2. **Package Format**:
-   - iStoreOS `24.10.x` / OpenWrt `24.10.x` → **`.ipk`** (installed via `opkg`)
-   - OpenWrt `25.12.x` and newer → **`.apk`** (installed via `apk`)
-   - Synology / fnOS / UGREEN / generic Linux NAS (no LuCI) → **`teslamate-onekey-cli-<ver>.tar.gz`** (`tm-cli` interactive menu)
-3. **Dependencies**:
-   - Hard dependencies (declared in package metadata, lightweight): `luci-base`, `rpcd`, `curl`, `ca-bundle`, `openssl-util`, `tar`
-   - Soft dependencies (optional, never forced): `docker`, `docker-compose`, `python3` (checked at runtime via `common/lib.sh --check-deps --json`); `rclone` (only for offsite backups, checked separately on the Offsite Backup tab / `common/offsite-backup.sh`)
-
-| Component | Target / Reference | Notes |
-|---|---|---|
-| TeslaMate | `4.6.x` (one-click upgrade 4.5.0 → 4.6.0 verified on device) | Maintenance & update hints only; does not alter official containers |
-| Grafana | Bundled in `teslamate/grafana:4.6.0` | Local HTTP API password change & title localization |
-| PostgreSQL | `17` | **Never upgrade across major versions in place**; use `pg_dump` / `pg_restore` |
-| Package Version | `0.1.2-r1` (`AGPL-3.0-or-later`) | Unsigned build; verified via `SHA256SUMS.txt` |
-
----
-
 ## Quick Install & Uninstall
 
 | Verification status | Items |
@@ -155,6 +133,28 @@ sha256sum -c SHA256SUMS.txt
 # If you downloaded only one package, "No such file" for the others is normal — your package showing OK is what counts
 # Cloned the source with all three release packages in the directory? You can also use: sh scripts/sha256sums.sh verify SHA256SUMS.txt .
 ```
+
+---
+
+## Supported Environments & Pre-Install Checklist
+
+Check these three items before installing:
+
+1. **Architecture**: `PKGARCH=all` (pure shell scripts + LuCI static frontend assets; works on x86_64, arm64, etc.).
+2. **Package Format**:
+   - iStoreOS `24.10.x` / OpenWrt `24.10.x` → **`.ipk`** (installed via `opkg`)
+   - OpenWrt `25.12.x` and newer → **`.apk`** (installed via `apk`)
+   - Synology / fnOS / UGREEN / generic Linux NAS (no LuCI) → **`teslamate-onekey-cli-<ver>.tar.gz`** (`tm-cli` interactive menu)
+3. **Dependencies**:
+   - Hard dependencies (declared in package metadata, lightweight): `luci-base`, `rpcd`, `curl`, `ca-bundle`, `openssl-util`, `tar`
+   - Soft dependencies (optional, never forced): `docker`, `docker-compose`, `python3` (checked at runtime via `common/lib.sh --check-deps --json`); `rclone` (only for offsite backups, checked separately on the Offsite Backup tab / `common/offsite-backup.sh`)
+
+| Component | Target / Reference | Notes |
+|---|---|---|
+| TeslaMate | `4.6.x` (one-click upgrade 4.5.0 → 4.6.0 verified on device) | Maintenance & update hints only; does not alter official containers |
+| Grafana | Bundled in `teslamate/grafana:4.6.0` | Local HTTP API password change & title localization |
+| PostgreSQL | `17` | **Never upgrade across major versions in place**; use `pg_dump` / `pg_restore` |
+| Package Version | `0.1.2-r1` (`AGPL-3.0-or-later`) | Unsigned build; verified via `SHA256SUMS.txt` |
 
 ---
 

@@ -24,28 +24,6 @@
 
 ---
 
-## 支持环境与安装三核对
-
-安装前请核对以下三项：
-
-1. **架构（Arch）**：`PKGARCH=all`（纯脚本 + LuCI 前端静态资源，无二进制架构限制，通用 x86_64 / arm64 等）。
-2. **包格式（Format）**：
-   - iStoreOS `24.10.x` / OpenWrt `24.10.x` → 下载 **`.ipk`**（`opkg` 安装）
-   - OpenWrt `25.12.x` 及以后 → 下载 **`.apk`**（`apk` 安装）
-   - 群晖 / 飞牛 / 绿联 / 通用 Linux NAS（无 LuCI）→ 下载 **`teslamate-onekey-cli-<ver>.tar.gz`**（`tm-cli` 交互菜单）
-3. **依赖（Depends）**：
-   - 硬依赖（包内声明，轻量）：`luci-base`、`rpcd`、`curl`、`ca-bundle`、`openssl-util`、`tar`
-   - 软依赖（按需，不强拉）：`docker`、`docker-compose`、`python3`（运行时由 `common/lib.sh --check-deps --json` 检查提示）；`rclone`（仅异地备份需要，在异地备份页 / `common/offsite-backup.sh` 中单独检查）
-
-| 组件 | 当前参考/适配版本 | 说明 |
-|---|---|---|
-| TeslaMate | `4.6.x`（真机验证 `4.5.0` → `4.6.0` 一键升级） | 仅维护与升级提示，不强改官方容器 |
-| Grafana | 内置于 `teslamate/grafana:4.6.0` | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
-| PostgreSQL | `17` | **严禁跨主版本直接升级镜像**，跨版须用 `pg_dump` / `pg_restore` 迁移 |
-| 包版本 | `0.1.2-r1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
-
----
-
 ## 一键安装与卸载
 
 | 验证状态 | 具体项目 |
@@ -155,6 +133,28 @@ sha256sum -c SHA256SUMS.txt
 # 只下载了其中一个包时，其他文件提示 No such file 是正常的，你下的那个包显示 OK 就行
 # 拉了源码且目录内三个发布包齐全时，也可以用：sh scripts/sha256sums.sh verify SHA256SUMS.txt .
 ```
+
+---
+
+## 支持环境与安装三核对
+
+安装前请核对以下三项：
+
+1. **架构（Arch）**：`PKGARCH=all`（纯脚本 + LuCI 前端静态资源，无二进制架构限制，通用 x86_64 / arm64 等）。
+2. **包格式（Format）**：
+   - iStoreOS `24.10.x` / OpenWrt `24.10.x` → 下载 **`.ipk`**（`opkg` 安装）
+   - OpenWrt `25.12.x` 及以后 → 下载 **`.apk`**（`apk` 安装）
+   - 群晖 / 飞牛 / 绿联 / 通用 Linux NAS（无 LuCI）→ 下载 **`teslamate-onekey-cli-<ver>.tar.gz`**（`tm-cli` 交互菜单）
+3. **依赖（Depends）**：
+   - 硬依赖（包内声明，轻量）：`luci-base`、`rpcd`、`curl`、`ca-bundle`、`openssl-util`、`tar`
+   - 软依赖（按需，不强拉）：`docker`、`docker-compose`、`python3`（运行时由 `common/lib.sh --check-deps --json` 检查提示）；`rclone`（仅异地备份需要，在异地备份页 / `common/offsite-backup.sh` 中单独检查）
+
+| 组件 | 当前参考/适配版本 | 说明 |
+|---|---|---|
+| TeslaMate | `4.6.x`（真机验证 `4.5.0` → `4.6.0` 一键升级） | 仅维护与升级提示，不强改官方容器 |
+| Grafana | 内置于 `teslamate/grafana:4.6.0` | 通过本地 HTTP API 改密与汉化，不改官方镜像 |
+| PostgreSQL | `17` | **严禁跨主版本直接升级镜像**，跨版须用 `pg_dump` / `pg_restore` 迁移 |
+| 包版本 | `0.1.2-r1`（`AGPL-3.0-or-later`） | 免签名分发，发布附 `SHA256SUMS.txt` 强制校验 |
 
 ---
 
